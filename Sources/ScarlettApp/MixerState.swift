@@ -138,6 +138,9 @@ final class MixerState {
     var impedance2: Impedance = .line
     var hi3: Bool = false   // false = lo, true = hi
     var hi4: Bool = false
+    /// Pad (-10dB) state per input channel (1-indexed). Only channels in
+    /// `profile.padChannels` are meaningful/shown.
+    var padStates: [Int: Bool] = [:]
 
     /// Convenience for the (very common) `is the device usable right now` check.
     var isConnected: Bool { connection == .connected }
@@ -773,6 +776,9 @@ final class MixerState {
         if let v = try? dev.getImpedance(channel: 1)      { impedance2 = v }
         if let v = try? dev.getHiLoGain(channel: 3)       { hi3 = v }
         if let v = try? dev.getHiLoGain(channel: 4)       { hi4 = v }
+        for ch in profile.padChannels {
+            if let v = try? dev.getPad(channel: ch - 1) { padStates[ch] = v }
+        }
         if let v = try? dev.getMute(.master)              { masterMuted = v }
         // Read every physical output's gain stage (stage = wValue + 1).
         // Per-side mutes are kept as-is; the pair fader shows the L/R average.
@@ -1048,6 +1054,13 @@ final class MixerState {
         if channel == 3 { hi3 = hi } else if channel == 4 { hi4 = hi }
         guard let dev = device else { return }
         writeAsync { try? dev.setHiLoGain(channel: channel, hi: hi) }
+    }
+
+    func userSetPad(channel: Int, on: Bool) {
+        guard profile.padChannels.contains(channel) else { return }
+        padStates[channel] = on
+        guard let dev = device else { return }
+        writeAsync { try? dev.setPad(channel: channel - 1, on: on) }
     }
 
     // MARK: - Routing

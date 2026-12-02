@@ -149,6 +149,18 @@ final class DeviceProfileTests: XCTestCase {
         XCTAssertTrue(phones.filter { $0.wValue >= 0x08 }.allSatisfy { $0.pairLabel == "Phones 2" })
     }
 
+    func testConfirmed18i8PadChannels() {
+        // Confirmed against mixer_scarlett.c's s18i8_info control table
+        // (unit 0x01, control byte 0x0b) and round-tripped on hardware.
+        XCTAssertEqual(DeviceProfile.scarlett18i8.padChannels, [1, 2, 3, 4])
+
+        // Every other 1st-gen model's pad switch is unverified for now —
+        // leave empty rather than guessing at an unconfirmed byte layout.
+        for profile in DeviceProfile.all where profile.productID != DeviceProfile.scarlett18i8.productID {
+            XCTAssertTrue(profile.padChannels.isEmpty, "\(profile.displayName) pad channels should stay unverified (empty)")
+        }
+    }
+
     func test18i8BothHeadphoneJacksAreFoundByFactoryReset() {
         let outputs = DeviceProfile.scarlett18i8.physicalOutputs
         let phones = outputs.filter { $0.pairLabel.hasPrefix("Phones") }

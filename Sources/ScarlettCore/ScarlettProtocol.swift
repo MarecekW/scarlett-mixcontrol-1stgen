@@ -371,6 +371,20 @@ extension ScarlettDevice {
         )
     }
 
+    /// Pad (-10dB) switch for analog inputs 1-4 (channel 0..3 → input 1..4).
+    /// Confirmed against the Linux kernel's mixer_scarlett.c s18i8_info
+    /// control table: unit 0x01, control byte 0x0b, same wValue/wIndex
+    /// layout as setImpedance (control 0x09).
+    public func setPad(channel: Int, on: Bool) throws {
+        guard (0...3).contains(channel) else { throw ScarlettError.invalidArgument("pad channel must be 0...3 (inputs 1-4)") }
+        try controlOut(
+            cmd: 0x01,
+            value: 0x0b01 + UInt16(channel),
+            index: 0x0100,
+            data: [on ? 0x01 : 0x00, 0x00]
+        )
+    }
+
     /// 8i6-specific: hi/lo gain switch for analog inputs 3 and 4.
     /// Channel 3 → wValue 0x0803, channel 4 → wValue 0x0804. (x42 sets [0,0] for "lo".)
     public func setHiLoGain(channel: Int, hi: Bool) throws {
@@ -612,6 +626,12 @@ extension ScarlettDevice {
         guard (0...1).contains(channel) else { throw ScarlettError.invalidArgument("channel must be 0 or 1") }
         let r = try controlIn(cmd: 0x01, value: 0x0901 + UInt16(channel), index: 0x0100, length: 2)
         return r[0] == 1 ? .instrument : .line
+    }
+
+    public func getPad(channel: Int) throws -> Bool {
+        guard (0...3).contains(channel) else { throw ScarlettError.invalidArgument("pad channel must be 0...3 (inputs 1-4)") }
+        let r = try controlIn(cmd: 0x01, value: 0x0b01 + UInt16(channel), index: 0x0100, length: 2)
+        return r[0] != 0
     }
 
     public func getHiLoGain(channel: Int) throws -> Bool {
