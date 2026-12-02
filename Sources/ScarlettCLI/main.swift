@@ -131,6 +131,12 @@ usage: scarlett-cli <command> [args]
   set-impedance <1|2> <line|inst>
       Combo inputs 1 and 2 — line or instrument impedance.
 
+  set-pad <1-4> <on|off>
+      18i8 analog inputs 1-4 — -10dB pad switch.
+
+  get-pad <1-4>
+      Read the current pad state for input 1-4.
+
   set-hilogain <3|4> <hi|lo>
       8i6 inputs 3 and 4 — hi/lo gain switch.
 
@@ -252,7 +258,7 @@ func main() throws {
             return String(format: "v%d.%02d", major, minor)
         } ?? "?"
         let sn = dev.serialNumber() ?? "?"
-        print("Scarlett 8i6 1st Gen (VID 0x1235 / PID 0x8002)")
+        print("\(dev.profile.displayName) (VID 0x1235 / PID 0x\(String(format: "%04x", dev.profile.productID)))")
         print("  firmware: \(fw)")
         print("  serial:   \(sn)")
 
@@ -283,6 +289,25 @@ func main() throws {
         }
         try dev.setImpedance(channel: ch - 1, mode: imp)
         print("✓ ch\(ch) impedance → \(mode)")
+
+    case "set-pad":
+        let ch = try parseInt(need(args, 0, "channel"), "channel")
+        guard (1...4).contains(ch) else { throw CLIError.usage("channel must be 1..4") }
+        let state = try need(args, 1, "on|off").lowercased()
+        let on: Bool
+        switch state {
+        case "on":  on = true
+        case "off": on = false
+        default: throw CLIError.usage("state must be 'on' or 'off'")
+        }
+        try dev.setPad(channel: ch - 1, on: on)
+        print("✓ ch\(ch) pad → \(state)")
+
+    case "get-pad":
+        let ch = try parseInt(need(args, 0, "channel"), "channel")
+        guard (1...4).contains(ch) else { throw CLIError.usage("channel must be 1..4") }
+        let on = try dev.getPad(channel: ch - 1)
+        print("ch\(ch) pad: \(on ? "on (-10dB)" : "off (0dB)")")
 
     case "set-hilogain":
         let ch = try parseInt(need(args, 0, "channel"), "channel")
