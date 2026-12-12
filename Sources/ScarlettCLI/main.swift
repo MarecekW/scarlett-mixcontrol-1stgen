@@ -42,78 +42,60 @@ func parseInt(_ s: String, _ what: String) throws -> Int {
     return v
 }
 
-func parseSignalOut(_ s: String) throws -> SignalOut {
-    switch s.lowercased() {
-    case "master": return .master
-    case "mon-l", "monitor-l", "monl": return .monitorLeft
-    case "mon-r", "monitor-r", "monr": return .monitorRight
-    case "ph-l", "phones-l", "phl":    return .phonesLeft
-    case "ph-r", "phones-r", "phr":    return .phonesRight
-    default: throw CLIError.usage("unknown output '\(s)' (expect master|mon-l|mon-r|ph-l|ph-r)")
+func resolveOutput(_ s: String, _ p: DeviceProfile) throws -> PhysicalOutput {
+    guard let out = p.output(named: s) else {
+        throw CLIError.usage("unknown output '\(s)' on \(p.displayName). Outputs: \(p.outputNameList())")
     }
+    return out
 }
 
-func parseRoute(_ s: String) throws -> Route {
-    switch s.lowercased() {
-    case "mon-l", "monitor-l": return .monitorLeft
-    case "mon-r", "monitor-r": return .monitorRight
-    case "ph-l",  "phones-l":  return .phonesLeft
-    case "ph-r",  "phones-r":  return .phonesRight
-    case "spdif-l":            return .spdifLeft
-    case "spdif-r":            return .spdifRight
-    default: throw CLIError.usage("unknown route '\(s)' (expect mon-l|mon-r|ph-l|ph-r|spdif-l|spdif-r)")
-    }
+func outputLabel(_ o: PhysicalOutput, _ p: DeviceProfile) -> String {
+    p.cliAlias(for: o).map { "\(o.displayName) (\($0))" } ?? o.displayName
 }
 
-func parseMixBus(_ s: String) throws -> MixBus {
-    switch s.lowercased() {
-    case "off":      return .off
-    case "daw1":     return .daw1
-    case "daw2":     return .daw2
-    case "daw3":     return .daw3
-    case "daw4":     return .daw4
-    case "daw5":     return .daw5
-    case "daw6":     return .daw6
-    case "an1", "analog1": return .analog1
-    case "an2", "analog2": return .analog2
-    case "an3", "analog3": return .analog3
-    case "an4", "analog4": return .analog4
-    case "spdif1":   return .spdif1
-    case "spdif2":   return .spdif2
-    case "m1": return .m1
-    case "m2": return .m2
-    case "m3": return .m3
-    case "m4": return .m4
-    case "m5": return .m5
-    case "m6": return .m6
-    default: throw CLIError.usage("unknown source '\(s)'")
-    }
+enum GainTarget {
+    case master
+    case output(PhysicalOutput)
 }
 
-func parseSignalSource(_ s: String) throws -> SignalSource {
-    switch s.lowercased() {
-    case "off":      return .off
-    case "daw1":     return .daw1
-    case "daw2":     return .daw2
-    case "daw3":     return .daw3
-    case "daw4":     return .daw4
-    case "daw5":     return .daw5
-    case "daw6":     return .daw6
-    case "an1", "analog1": return .analog1
-    case "an2", "analog2": return .analog2
-    case "an3", "analog3": return .analog3
-    case "an4", "analog4": return .analog4
-    case "spdif1":   return .spdif1
-    case "spdif2":   return .spdif2
-    default: throw CLIError.usage("unknown source '\(s)'")
+func resolveGainTarget(_ s: String, _ p: DeviceProfile) throws -> GainTarget {
+    if s.lowercased() == "master" { return .master }
+    let out = try resolveOutput(s, p)
+    guard p.hasGainStage(wValue: out.wValue) else {
+        let withStage = p.physicalOutputs.filter { p.hasGainStage(wValue: $0.wValue) }
+        throw CLIError.usage("\(out.displayName) has no working gain stage on \(p.displayName) " +
+            "(digital outputs are fixed-level). Use: master \(p.outputNameList(withStage))")
     }
+    return .output(out)
 }
 
-func parseMixMat(_ s: String) throws -> MixBus {
-    switch s.lowercased() {
-    case "m1": return .m1; case "m2": return .m2; case "m3": return .m3
-    case "m4": return .m4; case "m5": return .m5; case "m6": return .m6
-    default: throw CLIError.usage("unknown matrix bus '\(s)' (expect m1..m6)")
+func resolveRouteSource(_ s: String, _ p: DeviceProfile) throws -> MixBus {
+    guard let d = p.source(named: s), let bus = MixBus.fromDisplayName(d.displayName) else {
+        throw CLIError.usage("unknown source '\(s)' on \(p.displayName). Sources: \(p.sourceNameList())")
+    }
+    return bus
+}
+
+func resolveMatrixSource(_ s: String, _ p: DeviceProfile) throws -> SignalSource {
+    guard let d = p.source(named: s, in: p.matrixChannelSources),
+          let src = SignalSource.fromDisplayName(d.displayName) else {
+        throw CLIError.usage("unknown source '\(s)' on \(p.displayName). Sources: \(p.sourceNameList(p.matrixChannelSources))")
+    }
+    return src
+}
+
+func resolveMatrixBus(_ s: String, _ p: DeviceProfile) throws -> MixBus {
+    guard let d = p.source(named: s, in: p.mixBusSources), let bus = MixBus.fromDisplayName(d.displayName) else {
+        throw CLIError.usage("unknown mix bus '\(s)' on \(p.displayName). Buses: m1 … m\(p.mixBusCount)")
+    }
+    return bus
+}
+
+func requireSwitch(_ ch: Int, _ chans: [Int], _ kind: String, _ p: DeviceProfile) throws {
+    guard !chans.isEmpty else { throw CLIError.usage("\(p.displayName) has no \(kind) switch") }
+    guard chans.contains(ch) else {
+        throw CLIError.usage("\(p.displayName) has a \(kind) switch on input(s) " +
+            "\(chans.map(String.init).joined(separator: ", ")) only")
     }
 }
 
@@ -122,23 +104,28 @@ func parseMixMat(_ s: String) throws -> MixBus {
 let usage = """
 usage: scarlett-cli <command> [args]
 
+Output, source and mix-bus names come from the connected model; `info`
+lists them. A name the model does not have is refused. Short forms:
+mon-/ph- for monitor-/phones-, anN for analogN, mN for mix-mN.
+
   info
-      Print device info (firmware version, serial).
+      Device info (firmware, serial) and this model's output/source names.
+
+  state
+      Read back what the device reports. Routing reads are unreliable.
 
   meters [--watch]
       Read input/DAW/mixer peak meters once, or poll every 50ms.
 
-  set-impedance <1|2> <line|inst>
-      Combo inputs 1 and 2 — line or instrument impedance.
+  set-impedance <input> <line|inst>
+      Line/instrument impedance, on inputs that have the switch.
 
-  set-pad <1-4> <on|off>
-      18i8 analog inputs 1-4 — -10dB pad switch.
+  set-pad <input> <on|off>
+  get-pad <input>
+      -10dB pad, on inputs that have the switch (18i8: 1-4).
 
-  get-pad <1-4>
-      Read the current pad state for input 1-4.
-
-  set-hilogain <3|4> <hi|lo>
-      8i6 inputs 3 and 4 — hi/lo gain switch.
+  set-hilogain <input> <hi|lo>
+      Hi/lo gain switch, on inputs that have it (8i6: 3-4).
 
   set-clock <internal|spdif|adat>
       Clock source.
@@ -146,19 +133,20 @@ usage: scarlett-cli <command> [args]
   set-rate <44100|48000|88200|96000>
       Sample rate. Caution: glitches active audio streams.
 
-  set-mute <master|mon-l|mon-r|ph-l|ph-r> <on|off>
-      Mute/unmute a post-routing bus.
+  set-mute <master|output> <on|off>
+      Mute/unmute master or an analogue output (e.g. monitor-l, phones-l).
 
-  set-att <master|mon-l|mon-r|ph-l|ph-r> <db>
-      Bus attenuation. db <= 0.
+  set-att <master|output> <db>
+      Attenuation, db <= 0. Master or an analogue output.
 
-  set-route <mon-l|mon-r|ph-l|ph-r|spdif-l|spdif-r> <source>
-      Wire a physical output to a source (DAWn, ANn, SPDIFn, Mn, off).
+  set-route <output> <source>
+      Route a physical output (e.g. monitor-l, spdif-l) to a source
+      (e.g. daw1, analog1, spdif1, adat1, m1, off).
 
   set-mixsrc <chan 0..17> <source>
-      Connect a signal to matrix-mixer input channel.
+      Feed a matrix-mixer input channel (any source except mN).
 
-  set-mixgain <chan 0..17> <m1..m6> <db>
+  set-mixgain <chan 0..17> <m1..mN> <db>
       Matrix-mixer per-cell gain. -128 <= db <= +6.
 
   monitor-hw [--watch]
@@ -177,9 +165,9 @@ usage: scarlett-cli <command> [args]
 
 func main() throws {
     let raw = CommandLine.arguments
-    guard raw.count > 1 else {
+    if raw.count < 2 || ["-h", "--help", "help"].contains(raw[1]) {
         print(usage)
-        exit(2)
+        exit(raw.count < 2 ? 2 : 0)
     }
     let cmd = raw[1]
     let args = Array(raw.dropFirst(2))
@@ -187,24 +175,6 @@ func main() throws {
     let dev = try ScarlettDevice()
 
     switch cmd {
-    case "test-route":
-        // SET → GET roundtrip on S/PDIF L (route index 4) — safe to wiggle
-        // since nothing is connected to the S/PDIF output.
-        let route = Route.spdifLeft
-        func readRaw() -> String {
-            let r = (try? dev.controlIn(cmd: 0x01, value: route.rawValue, index: 0x3300, length: 2)) ?? []
-            return r.map { String(format: "%02x", $0) }.joined(separator: " ")
-        }
-        let before = readRaw()
-        print("baseline:               raw=\(before)")
-        for src in [MixBus.daw4, .off, .m1, .analog2, .daw1] {
-            try dev.setRouteSource(route, from: src)
-            usleep(20_000)
-            let raw = readRaw()
-            print("set → \(src.displayName.padding(toLength: 10, withPad: " ", startingAt: 0))  raw=\(raw)  expect first byte 0x\(String(format: "%02x", src.rawValue))")
-        }
-        print("\nConclusion: if every raw read matches 'expect', GET works. If all 00 00, GET is unsupported.")
-
     case "state":
         // Probe all GET_CUR reads to see what the device reports.
         func tryRead<T>(_ label: String, _ block: () throws -> T) -> String {
@@ -213,26 +183,42 @@ func main() throws {
         print("Clock source:  \(tryRead("clock") { try dev.getClockSource() })")
         print("Sample rate:   \(tryRead("rate")  { try dev.getSampleRate() }) Hz")
         print()
-        print("Impedance ch1: \(tryRead("imp1") { try dev.getImpedance(channel: 0) })")
-        print("Impedance ch2: \(tryRead("imp2") { try dev.getImpedance(channel: 1) })")
-        print("Hi/Lo ch3:     \(tryRead("hl3")  { try dev.getHiLoGain(channel: 3) ? "Hi" : "Lo" })")
-        print("Hi/Lo ch4:     \(tryRead("hl4")  { try dev.getHiLoGain(channel: 4) ? "Hi" : "Lo" })")
-        print()
-        for bus in [SignalOut.master, .monitorLeft, .monitorRight, .phonesLeft, .phonesRight] {
-            let m = tryRead("mute") { try dev.getMute(bus) ? "MUTED" : "unmuted" }
-            let a = tryRead("att")  { String(format: "%.1f dB", try dev.getAttenuation(bus)) }
-            print("\(String(describing: bus).padding(toLength: 14, withPad: " ", startingAt: 0))  \(m)  att=\(a)")
+        let p = dev.profile
+        for ch in p.impedanceChannels {
+            print("Impedance ch\(ch): \(tryRead("imp") { try dev.getImpedance(channel: ch - 1) })")
+        }
+        for ch in p.padChannels {
+            print("Pad ch\(ch):       \(tryRead("pad") { try dev.getPad(channel: ch - 1) ? "on (-10dB)" : "off" })")
+        }
+        for ch in p.hiLoChannels {
+            print("Hi/Lo ch\(ch):     \(tryRead("hl") { try dev.getHiLoGain(channel: ch) ? "Hi" : "Lo" })")
         }
         print()
-        for r in Route.allCases {
-            let raw = (try? dev.controlIn(cmd: 0x01, value: r.rawValue, index: 0x3300, length: 2)) ?? []
+        let gainOutputs = p.physicalOutputs.filter { p.hasGainStage(wValue: $0.wValue) }
+        let gainLabelWidth = max(14, (["Master"] + gainOutputs.map { outputLabel($0, p) })
+            .map { $0.count + 1 }.max()! + 2)
+        func printGain(_ label: String, mute: () throws -> Bool, att: () throws -> Double) {
+            let m = tryRead("mute") { try mute() ? "MUTED" : "unmuted" }
+            let a = tryRead("att")  { String(format: "%.1f dB", try att()) }
+            print("\("\(label):".padding(toLength: gainLabelWidth, withPad: " ", startingAt: 0))  \(m)  att=\(a)")
+        }
+        printGain("Master", mute: { try dev.getMute(.master) }, att: { try dev.getAttenuation(.master) })
+        for out in gainOutputs {
+            printGain(outputLabel(out, p),
+                      mute: { try dev.getOutputMute(outputWValue: out.wValue) },
+                      att: { try dev.getOutputAttenuation(outputWValue: out.wValue) })
+        }
+        print()
+        print("Output routes (GET is unreliable: the 8i6 returns 00 00, decoded as DAW 1):")
+        for out in p.physicalOutputs {
+            let raw = (try? dev.controlIn(cmd: 0x01, value: out.wValue, index: 0x3300, length: 2)) ?? []
             let rawHex = raw.map { String(format: "%02x", $0) }.joined(separator: " ")
-            let src = tryRead("route") { try dev.getRouteSource(r) }
-            print("\(r.displayName.padding(toLength: 14, withPad: " ", startingAt: 0))  ← \(src)   [raw: \(rawHex)]")
+            let src = tryRead("route") { try dev.getRouteSource(wValue: out.wValue) }
+            print("\(out.displayName.padding(toLength: 14, withPad: " ", startingAt: 0))  ← \(src)   [raw: \(rawHex)]")
         }
         print()
-        print("Matrix mixer sources (channels 0..17):")
-        for ch in 0..<18 {
+        print("Matrix mixer sources (channels 0..\(p.matrixInputCount - 1)):")
+        for ch in 0..<p.matrixInputCount {
             let raw = (try? dev.controlIn(cmd: 0x01, value: 0x0600 + UInt16(ch), index: 0x3200, length: 2)) ?? []
             let rawHex = raw.map { String(format: "%02x", $0) }.joined(separator: " ")
             let src = tryRead("msrc") { try dev.getMixerSource(channel: ch) }
@@ -261,6 +247,9 @@ func main() throws {
         print("\(dev.profile.displayName) (VID 0x1235 / PID 0x\(String(format: "%04x", dev.profile.productID)))")
         print("  firmware: \(fw)")
         print("  serial:   \(sn)")
+        let p = dev.profile
+        print("  outputs:  \(p.outputNameList())")
+        print("  sources:  \(p.sourceNameList())")
 
     case "meters":
         let watch = args.contains("--watch")
@@ -279,7 +268,7 @@ func main() throws {
 
     case "set-impedance":
         let ch = try parseInt(need(args, 0, "channel"), "channel")
-        guard ch == 1 || ch == 2 else { throw CLIError.usage("channel must be 1 or 2") }
+        try requireSwitch(ch, dev.profile.impedanceChannels, "impedance", dev.profile)
         let mode = try need(args, 1, "mode").lowercased()
         let imp: Impedance
         switch mode {
@@ -292,7 +281,7 @@ func main() throws {
 
     case "set-pad":
         let ch = try parseInt(need(args, 0, "channel"), "channel")
-        guard (1...4).contains(ch) else { throw CLIError.usage("channel must be 1..4") }
+        try requireSwitch(ch, dev.profile.padChannels, "pad", dev.profile)
         let state = try need(args, 1, "on|off").lowercased()
         let on: Bool
         switch state {
@@ -305,13 +294,13 @@ func main() throws {
 
     case "get-pad":
         let ch = try parseInt(need(args, 0, "channel"), "channel")
-        guard (1...4).contains(ch) else { throw CLIError.usage("channel must be 1..4") }
+        try requireSwitch(ch, dev.profile.padChannels, "pad", dev.profile)
         let on = try dev.getPad(channel: ch - 1)
         print("ch\(ch) pad: \(on ? "on (-10dB)" : "off (0dB)")")
 
     case "set-hilogain":
         let ch = try parseInt(need(args, 0, "channel"), "channel")
-        guard ch == 3 || ch == 4 else { throw CLIError.usage("channel must be 3 or 4") }
+        try requireSwitch(ch, dev.profile.hiLoChannels, "hi/lo", dev.profile)
         let g = try need(args, 1, "hi|lo").lowercased()
         let hi: Bool
         switch g {
@@ -328,7 +317,11 @@ func main() throws {
         switch s {
         case "internal", "int": src = .internalClock
         case "spdif":           src = .spdif
-        case "adat":            src = .adat
+        case "adat":
+            guard dev.profile.sources.contains(where: { $0.displayName.hasPrefix("ADAT") }) else {
+                throw CLIError.usage("\(dev.profile.displayName) has no ADAT input")
+            }
+            src = .adat
         default: throw CLIError.usage("expect internal|spdif|adat")
         }
         try dev.setClockSource(src)
@@ -340,32 +333,44 @@ func main() throws {
         print("✓ sample rate → \(hz) Hz")
 
     case "set-mute":
-        let bus = try parseSignalOut(try need(args, 0, "bus"))
+        let target = try resolveGainTarget(try need(args, 0, "output"), dev.profile)
         let on = try need(args, 1, "on|off").lowercased() == "on"
-        try dev.setMute(bus, muted: on)
-        print("✓ \(bus) → \(on ? "muted" : "unmuted")")
+        switch target {
+        case .master:
+            try dev.setMute(.master, muted: on)
+            print("✓ Master → \(on ? "muted" : "unmuted")")
+        case .output(let out):
+            try dev.setOutputMute(outputWValue: out.wValue, muted: on)
+            print("✓ \(outputLabel(out, dev.profile)) → \(on ? "muted" : "unmuted")")
+        }
 
     case "set-att":
-        let bus = try parseSignalOut(try need(args, 0, "bus"))
+        let target = try resolveGainTarget(try need(args, 0, "output"), dev.profile)
         let db  = try parseDouble(try need(args, 1, "db"), "db")
-        try dev.setAttenuation(bus, db: db)
-        print("✓ \(bus) → \(db) dB")
+        switch target {
+        case .master:
+            try dev.setAttenuation(.master, db: db)
+            print("✓ Master → \(db) dB")
+        case .output(let out):
+            try dev.setOutputAttenuation(outputWValue: out.wValue, db: db)
+            print("✓ \(outputLabel(out, dev.profile)) → \(db) dB")
+        }
 
     case "set-route":
-        let route = try parseRoute(try need(args, 0, "route"))
-        let src   = try parseMixBus(try need(args, 1, "source"))
-        try dev.setRouteSource(route, from: src)
-        print("✓ route \(route) ← \(src)")
+        let out = try resolveOutput(try need(args, 0, "output"), dev.profile)
+        let src = try resolveRouteSource(try need(args, 1, "source"), dev.profile)
+        try dev.setRouteSource(wValue: out.wValue, from: src)
+        print("✓ \(outputLabel(out, dev.profile)) ← \(src.displayName)")
 
     case "set-mixsrc":
         let ch  = try parseInt(try need(args, 0, "channel"), "channel")
-        let src = try parseSignalSource(try need(args, 1, "source"))
+        let src = try resolveMatrixSource(try need(args, 1, "source"), dev.profile)
         try dev.setMixerSource(channel: ch, source: src)
         print("✓ mixer ch\(ch) ← \(src)")
 
     case "set-mixgain":
         let ch  = try parseInt(try need(args, 0, "channel"), "channel")
-        let bus = try parseMixMat(try need(args, 1, "bus"))
+        let bus = try resolveMatrixBus(try need(args, 1, "bus"), dev.profile)
         let db  = try parseDouble(try need(args, 2, "db"), "db")
         try dev.setMixerGain(channel: ch, bus: bus, db: db)
         print("✓ mixer ch\(ch) → \(bus) at \(db) dB")
@@ -443,9 +448,6 @@ func main() throws {
     case "save":
         try dev.saveSettingsToHardware()
         print("✓ settings persisted to device flash")
-
-    case "-h", "--help", "help":
-        print(usage)
 
     default:
         print("unknown command '\(cmd)'\n")
