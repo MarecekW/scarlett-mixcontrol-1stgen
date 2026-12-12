@@ -69,6 +69,11 @@ public struct DeviceProfile: Sendable, Equatable {
     /// Channels (1-indexed in the UI) that have a Line/Inst impedance
     /// toggle.  Empty if the device has no impedance switches.
     public let impedanceChannels: [Int]
+    /// Channels (1-indexed) that have a -10dB Pad switch. Empty if
+    /// unverified/not present on this model. Confirmed on the 18i8 against
+    /// the Linux kernel's mixer_scarlett.c s18i8_info control table (unit
+    /// 0x01, control byte 0x0b, inputs 1-4) and round-tripped on hardware.
+    public let padChannels: [Int]
     /// Channels (1-indexed) that have a Hi/Lo gain switch.
     public let hiLoChannels: [Int]
     /// Whether the device has a Monitor Mono fold-down switch (currently
@@ -191,6 +196,7 @@ extension DeviceProfile {
         loopbackChannelCount: 2,
         defaultCaptureSources: [.analog1, .analog2, .analog3, .analog4, .spdif1, .spdif2],
         impedanceChannels: [1, 2],
+        padChannels: [],  // unverified on this model, out of scope for now
         hiLoChannels: [3, 4],
         hasMonitorMono: false,   // hidden until the disconnect is solved
         controlledOutputCount: 4
@@ -256,6 +262,7 @@ extension DeviceProfile {
             .adat1, .adat2, .adat3, .adat4, .adat5, .adat6, .adat7, .adat8,
         ],
         impedanceChannels: [1, 2],  // Inputs 1+2 are combo jacks (mic preamp)
+        padChannels: [],  // unverified on this model, out of scope for now
         hiLoChannels: [],           // 18i6 has separate Hi-Z buttons on mics, not Hi/Lo
         hasMonitorMono: false,
         controlledOutputCount: 4
@@ -331,6 +338,7 @@ extension DeviceProfile {
             .adat1, .adat2, .adat3, .adat4, .adat5, .adat6, .adat7, .adat8,
         ],
         impedanceChannels: [1, 2],
+        padChannels: [1, 2, 3, 4],  // confirmed: mixer_scarlett.c s18i8_info + hardware round-trip
         hiLoChannels: [],
         hasMonitorMono: false,
         controlledOutputCount: 6
@@ -390,6 +398,7 @@ extension DeviceProfile {
         loopbackChannelCount: 0,
         defaultCaptureSources: [.analog1, .analog2, .analog3, .analog4, .spdif1, .spdif2],
         impedanceChannels: [1, 2],  // 2 combo mic/line inputs
+        padChannels: [],  // unverified on this model, out of scope for now
         hiLoChannels: [],
         hasMonitorMono: false,
         controlledOutputCount: 4
@@ -506,6 +515,7 @@ extension DeviceProfile {
             .adat1, .adat2, .adat3, .adat4, .adat5, .adat6, .adat7, .adat8,
         ],
         impedanceChannels: [],   // 8 mic pres; inst/pad switches unverified
+        padChannels: [],   // 8 mic pres; pad switches unverified on this model
         hiLoChannels: [],
         hasMonitorMono: false,
         controlledOutputCount: 10

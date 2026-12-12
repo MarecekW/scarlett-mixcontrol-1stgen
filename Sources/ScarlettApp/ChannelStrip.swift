@@ -54,28 +54,42 @@ struct ChannelStrip: View {
 
     @ViewBuilder
     private func inputSwitch(source: SignalSource) -> some View {
-        switch source {
-        case .analog1:
-            ImpedanceSwitch(value: Binding(
-                get: { state.impedance1 },
-                set: { state.userSetImpedance(channel: 1, mode: $0) }
-            ))
-        case .analog2:
-            ImpedanceSwitch(value: Binding(
-                get: { state.impedance2 },
-                set: { state.userSetImpedance(channel: 2, mode: $0) }
-            ))
-        case .analog3:
-            HiLoSwitch(value: Binding(
-                get: { state.hi3 },
-                set: { state.userSetHiLo(channel: 3, hi: $0) }
-            ))
-        case .analog4:
-            HiLoSwitch(value: Binding(
-                get: { state.hi4 },
-                set: { state.userSetHiLo(channel: 4, hi: $0) }
-            ))
-        default:
+        let channel: Int? = {
+            switch source {
+            case .analog1: return 1
+            case .analog2: return 2
+            case .analog3: return 3
+            case .analog4: return 4
+            default: return nil
+            }
+        }()
+
+        if let channel {
+            HStack(spacing: 2) {
+                if channel == 1 || channel == 2, state.profile.impedanceChannels.contains(channel) {
+                    ImpedanceSwitch(value: Binding(
+                        get: { channel == 1 ? state.impedance1 : state.impedance2 },
+                        set: { state.userSetImpedance(channel: channel, mode: $0) }
+                    ))
+                }
+                if channel == 3 || channel == 4, state.profile.hiLoChannels.contains(channel) {
+                    HiLoSwitch(value: Binding(
+                        get: { channel == 3 ? state.hi3 : state.hi4 },
+                        set: { state.userSetHiLo(channel: channel, hi: $0) }
+                    ))
+                }
+                if state.profile.padChannels.contains(channel) {
+                    StripButton(
+                        letter: "P",
+                        active: state.padStates[channel, default: false],
+                        activeColor: Theme.accentAnalog,
+                        action: {
+                            state.userSetPad(channel: channel, on: !state.padStates[channel, default: false])
+                        }
+                    )
+                }
+            }
+        } else {
             // Reserve the same vertical footprint so every strip aligns.
             Color.clear.frame(height: 22)
         }

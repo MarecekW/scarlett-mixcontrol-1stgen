@@ -44,7 +44,7 @@ for the <strong>1st-generation Scarlett 8i6</strong>.
 | 🕹️  | **Hardware monitor mirroring** — the 18i20's front-panel volume knob and Dim/Mute buttons reflected live in the app |
 | 🎤  | **USB capture routing** — choose what your DAW sees on each input channel                   |
 | 📌  | **Pinned DAW return strip** — DAW 1/2 back into the matrix with one linked fader            |
-| 🔘  | **Hardware switches** — line/inst impedance, hi/lo gain, clock source, sample rate          |
+| 🔘  | **Hardware switches** — line/inst impedance, hi/lo gain, -10dB pad (18i8 inputs 1-4), clock source, sample rate |
 | 📊  | **Live peak meters** — all 18 inputs + 6 mix buses + 6 DAW playbacks, with held peaks       |
 | 💾  | **Save to hardware** — persist mixer state to device flash, survives power cycle            |
 | 📁  | **Snapshots** — save / load full configurations as `.scmx` JSON files (⌘S / ⌘O)             |
