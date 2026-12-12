@@ -251,7 +251,9 @@ public enum MixBus: UInt8, CaseIterable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// Physical output route index (0..5).
+/// Physical output route index — the 8i6/6i6/18i6 numbering only. On the
+/// 18i8 wValue 4 is Phones 2 L, on the 18i20 Line Out 5. Address outputs
+/// through `DeviceProfile.physicalOutputs`; kept for source compatibility.
 public enum Route: UInt16, CaseIterable, Identifiable {
     case monitorLeft = 0, monitorRight = 1
     case phonesLeft = 2,  phonesRight = 3
