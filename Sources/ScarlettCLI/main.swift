@@ -177,9 +177,9 @@ usage: scarlett-cli <command> [args]
 
 func main() throws {
     let raw = CommandLine.arguments
-    guard raw.count > 1 else {
+    if raw.count < 2 || ["-h", "--help", "help"].contains(raw[1]) {
         print(usage)
-        exit(2)
+        exit(raw.count < 2 ? 2 : 0)
     }
     let cmd = raw[1]
     let args = Array(raw.dropFirst(2))
@@ -187,24 +187,6 @@ func main() throws {
     let dev = try ScarlettDevice()
 
     switch cmd {
-    case "test-route":
-        // SET → GET roundtrip on S/PDIF L (route index 4) — safe to wiggle
-        // since nothing is connected to the S/PDIF output.
-        let route = Route.spdifLeft
-        func readRaw() -> String {
-            let r = (try? dev.controlIn(cmd: 0x01, value: route.rawValue, index: 0x3300, length: 2)) ?? []
-            return r.map { String(format: "%02x", $0) }.joined(separator: " ")
-        }
-        let before = readRaw()
-        print("baseline:               raw=\(before)")
-        for src in [MixBus.daw4, .off, .m1, .analog2, .daw1] {
-            try dev.setRouteSource(route, from: src)
-            usleep(20_000)
-            let raw = readRaw()
-            print("set → \(src.displayName.padding(toLength: 10, withPad: " ", startingAt: 0))  raw=\(raw)  expect first byte 0x\(String(format: "%02x", src.rawValue))")
-        }
-        print("\nConclusion: if every raw read matches 'expect', GET works. If all 00 00, GET is unsupported.")
-
     case "state":
         // Probe all GET_CUR reads to see what the device reports.
         func tryRead<T>(_ label: String, _ block: () throws -> T) -> String {
@@ -443,9 +425,6 @@ func main() throws {
     case "save":
         try dev.saveSettingsToHardware()
         print("✓ settings persisted to device flash")
-
-    case "-h", "--help", "help":
-        print(usage)
 
     default:
         print("unknown command '\(cmd)'\n")
