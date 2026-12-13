@@ -648,6 +648,26 @@ extension DeviceProfile {
         return sources.first(where: { $0.displayName == bus.displayName })?.byte
     }
 
+    /// Decide whether USB capture routing read from the device (wIndex
+    /// 0x3400) can be shown.  `replies` holds the first reply byte per
+    /// capture channel, nil where the read failed.  Returns nil, meaning
+    /// "use the saved routes", unless every channel answered with Off or a
+    /// source this model lists, and not every channel answered 0x00: the
+    /// 8i6 answers 00 00 to every routing read, which decodes to DAW 1.
+    public func trustedCaptureRoutes(replies: [UInt8?]) -> [Int: MixBus]? {
+        guard replies.count == captureChannelCount + loopbackChannelCount,
+              !replies.allSatisfy({ $0 == 0x00 }) else { return nil }
+        var routes: [Int: MixBus] = [:]
+        for (channel, reply) in replies.enumerated() {
+            guard let byte = reply else { return nil }
+            if byte == 0xff { routes[channel] = .off; continue }
+            guard let desc = sources.first(where: { $0.byte == byte }),
+                  let bus = MixBus.fromDisplayName(desc.displayName) else { return nil }
+            routes[channel] = bus
+        }
+        return routes
+    }
+
     /// Decode a device wire byte into the canonical `MixBus` the UI uses.
     public func mixBus(fromWireByte byte: UInt8) -> MixBus {
         if byte == 0xff { return .off }

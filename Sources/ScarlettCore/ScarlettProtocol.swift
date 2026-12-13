@@ -611,10 +611,12 @@ extension ScarlettDevice {
         return profile.mixBus(fromWireByte: r[0])
     }
 
-    /// What feeds USB capture channel `channel` (0-based), as the device reports it.
-    public func getCaptureRoute(channel: Int) throws -> MixBus {
+    /// Raw wire byte of what feeds USB capture channel `channel` (0-based), as
+    /// the device reports it.  Decide whether to trust it with
+    /// `DeviceProfile.trustedCaptureRoutes(replies:)`.
+    public func getCaptureRouteByte(channel: Int) throws -> UInt8 {
         let r = try controlIn(cmd: 0x01, value: UInt16(channel), index: 0x3400, length: 2)
-        return profile.mixBus(fromWireByte: r[0])
+        return r[0]
     }
 
     public func getMute(_ bus: SignalOut) throws -> Bool {
