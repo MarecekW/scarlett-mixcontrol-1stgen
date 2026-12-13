@@ -241,6 +241,8 @@ final class MixerState {
     // `mixerSolos`.  The per-cell gain actually sent to the device is
     // computed on demand by `effectiveGain(...)` from those four fields.
     var mixerSources: [SignalSource] = Array(repeating: .off, count: 18)
+    /// Raw matrix gains from the last `refreshFromDevice`, for link recovery.
+    @ObservationIgnored private var lastDeviceGains: [[Double]] = []
     /// One fader value per channel per stereo bus pair (M1+M2, M3+M4, M5+M6).
     /// Range off (-128 dB, `DbAxis.off`) … +6 dB, default 0.
     var mixerLevels: [[Double]] = Array(repeating: Array(repeating: 0, count: 3), count: 18)
@@ -694,7 +696,18 @@ final class MixerState {
             // No saved matrix (first launch, or preferences deleted): links
             // only ever lived in UserDefaults, so recover them from the
             // gains just read off the device.
-            linkedPairs = inferLinkedPairs()
+            linkedPairs = LinkInference.linkedPairs(
+                gains: lastDeviceGains, hasSource: mixerSources.map { $0 != .off })
+            // A recovered pair is hard L/R on the device, but the derived pans
+            // can read slightly off (low faders) or centred (mixes where the
+            // pair is silent).  Snap them, as linking does; the gains these
+            // give are the ones just read, so the device output is unchanged.
+            for left in linkedPairs {
+                for pair in 0..<stereoPairCount {
+                    mixerPans[left][pair] = -1
+                    mixerPans[left + 1][pair] = 1
+                }
+            }
             if !linkedPairs.isEmpty {
                 let names = linkedPairs.sorted().map { "Ch \($0 + 1)/\($0 + 2)" }
                 logEvent(.info, "Link", "Restored links from device: \(names.joined(separator: ", "))")
@@ -885,6 +898,7 @@ final class MixerState {
                 mixerPans[ch][pair] = pan
             }
         }
+        lastDeviceGains = snapshotGains
     }
 
     // MARK: - Meter polling
@@ -1325,32 +1339,6 @@ final class MixerState {
 
     /// Fixed even/odd partner index for a given channel.
     private static func leftOfPair(_ ch: Int) -> Int { ch - (ch % 2) }
-
-    /// Odd/even channel pairs that look linked in the device's matrix — the
-    /// device has no link flag, but linking (here and in the original
-    /// MixControl) pans the pair hard L/R at equal levels on every bus.  A
-    /// pair counts when, on every mix pair, both channels are silent or
-    /// they're hard L/R within 1 dB, and at least one mix pair is audible.
-    /// (The device stores whole dB, so levels a fraction of a dB apart can
-    /// read back 1 dB apart.)  Reads `mixerLevels` / `mixerPans` as derived by
-    /// `refreshFromDevice`.
-    func inferLinkedPairs() -> Set<Int> {
-        let silent = -127.0
-        var found = Set<Int>()
-        for l in stride(from: 0, to: 17, by: 2) {
-            var audible = false
-            var linked = true
-            for pair in 0..<stereoPairCount {
-                let lv = mixerLevels[l][pair], rv = mixerLevels[l + 1][pair]
-                if lv <= silent && rv <= silent { continue }
-                guard mixerPans[l][pair] <= -0.99, mixerPans[l + 1][pair] >= 0.99,
-                      abs(lv - rv) <= 1 else { linked = false; break }
-                audible = true
-            }
-            if linked && audible { found.insert(l) }
-        }
-        return found
-    }
 
     func isLinked(_ ch: Int) -> Bool {
         linkedPairs.contains(Self.leftOfPair(ch))

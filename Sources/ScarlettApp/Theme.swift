@@ -87,7 +87,7 @@ enum Theme {
     /// Channel underline for mix-bus loops and other.
     static let accentOther = Color(white: 0.40)
 
-    /// Accent blue: selected tabs, link / HW buttons, primary actions.
+    /// Accent blue: selected tabs, link button, linked-strip outline, primary actions.
     static let accent = Color(red: 0.25, green: 0.50, blue: 0.95)
 
     /// Mute buttons (and muted level readouts) when engaged — red, like the

@@ -656,8 +656,8 @@ struct DeviceView: View {
             .init(label: "Generation",   value: profile.isSupported
                   ? "1st Gen (supported)"
                   : "1st Gen — detected, not supported in this build"),
-            .init(label: "Firmware",     value: state.firmware),
-            .init(label: "Serial",       value: state.serial ?? "Not available on this unit"),
+            .init(label: "Firmware",     value: state.isConnected ? state.firmware : "—"),
+            .init(label: "Serial",       value: state.isConnected ? (state.serial ?? "Not available on this unit") : "—"),
             .init(label: "Vendor",       value: "Focusrite (0x1235)"),
             .init(label: "Product",      value: String(format: "0x%04X", profile.productID)),
         ]
