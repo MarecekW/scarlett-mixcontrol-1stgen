@@ -117,6 +117,10 @@ mon-/ph- for monitor-/phones-, anN for analogN, mN for mix-mN.
   meters [--watch]
       Read input/DAW/mixer peak meters once, or poll every 50ms.
 
+  probe-capture
+      Read-only: print what the hardware answers when asked which source feeds
+      each USB capture channel.
+
   set-impedance <input> <line|inst>
       Line/instrument impedance, on inputs that have the switch.
 
@@ -233,6 +237,23 @@ func main() throws {
             let rawHex = raw.map { String(format: "%02x", $0) }.joined(separator: " ")
             let g = tryRead("mgain") { String(format: "%.1f dB", try dev.getMixerGain(channel: 0, bus: bus)) }
             print("  \(bus)  \(g)   [raw: \(rawHex)]")
+        }
+
+    case "probe-capture":
+        // Read-only.  Does the hardware report which source feeds each USB
+        // capture channel?  Output routing is known to answer 00 00 whatever
+        // is set, so those reads are printed beside it.
+        print("\(dev.profile.displayName)")
+        func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined(separator: " ") }
+        print("capture channel -> bytes (wValue = channel, wIndex 0x3400)")
+        for channel in 0..<(dev.profile.captureChannelCount + dev.profile.loopbackChannelCount) {
+            let reply = try? dev.controlIn(cmd: 0x01, value: UInt16(channel), index: 0x3400, length: 2)
+            print(String(format: "  capture %2d: %@", channel + 1, reply.map(hex) ?? "(no reply)"))
+        }
+        print("output routing for comparison (wIndex 0x3300)")
+        for output in dev.profile.physicalOutputs.prefix(6) {
+            let reply = try? dev.controlIn(cmd: 0x01, value: output.wValue, index: 0x3300, length: 2)
+            print(String(format: "  %@: %@", output.displayName, reply.map(hex) ?? "(no reply)"))
         }
 
     case "info":

@@ -209,13 +209,18 @@ final class MixerState {
     }
 
     /// Per-USB-capture-channel routing — what the DAW sees on each of its
-    /// input channels.  6 entries (DAW input 1..6).  Default values mirror
+    /// input channels (captureChannelCount + loopbackChannelCount entries).  Default values mirror
     /// what MixControl applies on first launch: capture 1..4 = Analog 1..4,
     /// capture 5..6 = S/PDIF 1..2.  Persisted to UserDefaults like routes.
     var captureRoutes: [Int: MixBus] = [
         0: .analog1, 1: .analog2, 2: .analog3, 3: .analog4,
         4: .spdif1,  5: .spdif2,
     ]
+    /// Set by `refreshFromDevice` (on connect or Load from device) when the
+    /// device's capture routing was trusted; reset on connect.  Only read by
+    /// `loadPersistedState` at connect, so it keeps the device's routes
+    /// instead of the saved copy.  Not updated by later edits.
+    private(set) var captureRoutesFromDevice = false
 
     // Matrix mixer: 18 input channels × N mix buses (6 or 8, per profile.mixBusCount).  The user-
     // facing knobs are `mixerLevels` + `mixerPans` + `mixerMutes` +
@@ -509,6 +514,7 @@ final class MixerState {
         routes = Dictionary(uniqueKeysWithValues:
             profile.physicalOutputs.map { ($0.wValue, MixBus.off) })
         captureRoutes = [:]
+        captureRoutesFromDevice = false
         selectedBus = profile.matrixOutputBuses.first ?? .m1
 
         pairAttens = [:]
@@ -594,8 +600,9 @@ final class MixerState {
             }
         }
 
-        // Capture routes — load from UserDefaults but do NOT push at launch.
-        if let data = defaults.data(forKey: captureRoutesKey(for: profile)),
+        // Capture routes — only a fallback when the hardware didn't report
+        // them; never pushed at launch.
+        if !captureRoutesFromDevice, let data = defaults.data(forKey: captureRoutesKey(for: profile)),
            let dict = try? JSONDecoder().decode([UInt16: UInt8].self, from: data) {
             for (chRaw, busRaw) in dict {
                 guard Int(chRaw) < profile.captureChannelCount + profile.loopbackChannelCount,
@@ -747,9 +754,10 @@ final class MixerState {
     /// User-facing wrapper around `refreshFromDevice` — re-reads the
     /// device's matrix state into the view model and persists it.  Useful
     /// when another tool (or a power-cycle) has changed the device's
-    /// flash and the UI is now out of sync.  Routing GETs always return
-    /// 00 00 on the 1st-gen 8i6, so routes themselves aren't refreshed —
-    /// only matrix sources / cell gains.
+    /// flash and the UI is now out of sync.  Output routing GETs return
+    /// 00 00 on the 8i6 (unverified elsewhere), so output routes aren't
+    /// refreshed.  Capture routes are, on models that report them (see
+    /// `trustedCaptureRoutes`), but they aren't saved here.
     /// Returns false when there's no device to read from.  Individual read
     /// failures are swallowed by `refreshFromDevice` and not reported here.
     @discardableResult
@@ -757,7 +765,7 @@ final class MixerState {
         guard device != nil else { return false }
         refreshFromDevice()
         saveMatrix()
-        logEvent(.info, "Refresh", "Matrix state reloaded from device")
+        logEvent(.info, "Refresh", "State reloaded from device")
         return true
     }
 
@@ -800,7 +808,16 @@ final class MixerState {
                 pairAttens[left] = attens.reduce(0, +) / Double(attens.count)
             }
         }
-        // Routing GETs are still not trustworthy: byte 0x00 decodes to
+        // Capture routing answers with the real source on the 18i20 (checked
+        // against hardware); the 8i6 answers 00 00 to everything.  The profile
+        // decides whether the replies can be trusted.
+        let captureCount = profile.captureChannelCount + profile.loopbackChannelCount
+        let replies = (0..<captureCount).map { try? dev.getCaptureRouteByte(channel: $0) }
+        if let trusted = profile.trustedCaptureRoutes(replies: replies) {
+            captureRoutes = trusted
+            captureRoutesFromDevice = true
+        }
+        // Output routing GETs are not trustworthy on every model: byte 0x00 decodes to
         // .daw1, which is also what we'd get from a "null" 00 00 response.
         // We can't distinguish "device says DAW 1" from "device says
         // nothing" with a single read. Rely on UserDefaults to restore the

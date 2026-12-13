@@ -415,7 +415,7 @@ struct RoutingView: View {
                     }
                 }
 
-                Text("Tip: routing reads always return 00 00 on 1st-gen Scarletts — this app remembers your last setup in UserDefaults and re-pushes it to the device on launch.")
+                Text("Tip: the app remembers your routing, because the interface can't always report it.")
                     .font(.caption).foregroundStyle(Theme.textSecondary)
             }
             .padding(24)

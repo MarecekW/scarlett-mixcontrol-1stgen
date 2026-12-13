@@ -167,4 +167,37 @@ final class DeviceProfileTests: XCTestCase {
         XCTAssertEqual(phones.map(\.wValue), [2, 3, 4, 5])
         XCTAssertEqual(phones.map(\.pairLabel), ["Phones 1", "Phones 1", "Phones 2", "Phones 2"])
     }
+
+    func testCaptureRoutesFromAnUnansweringDeviceAreNotTrusted() {
+        let p = DeviceProfile.scarlett8i6
+        let n = p.captureChannelCount + p.loopbackChannelCount
+        // The 8i6 answers 00 00 to every routing read.
+        XCTAssertNil(p.trustedCaptureRoutes(replies: Array(repeating: 0x00, count: n)))
+        // One failed read, a wrong channel count, or a byte this model doesn't list.
+        var oneFailed: [UInt8?] = Array(repeating: 0x0c, count: n); oneFailed[3] = nil
+        XCTAssertNil(p.trustedCaptureRoutes(replies: oneFailed))
+        XCTAssertNil(p.trustedCaptureRoutes(replies: Array(repeating: 0x0c, count: n - 1)))
+        var unknown: [UInt8?] = Array(repeating: 0x0c, count: n); unknown[0] = 0x1e
+        XCTAssertNil(p.trustedCaptureRoutes(replies: unknown))
+    }
+
+    func testCaptureRoutesFromAnAnswering18i20AreDecoded() {
+        let p = DeviceProfile.scarlett18i20
+        // Analog 1-8, S/PDIF 1-2, ADAT 1-6, then Off and DAW 1 (0x00 is fine
+        // when not every channel is 0x00).
+        let bytes: [UInt8] = [0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b,
+                              0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23, 0xff, 0x00]
+        XCTAssertEqual(bytes.count, p.captureChannelCount + p.loopbackChannelCount)
+        let routes = p.trustedCaptureRoutes(replies: bytes)
+        XCTAssertEqual(routes?[0], MixBus.fromDisplayName("Analog 1"))
+        XCTAssertEqual(routes?[7], MixBus.fromDisplayName("Analog 8"))
+        XCTAssertEqual(routes?[10], MixBus.fromDisplayName("ADAT 1"))
+        XCTAssertEqual(routes?[16], .off)
+        XCTAssertEqual(routes?[17], MixBus.fromDisplayName("DAW 1"))
+        XCTAssertEqual(routes?.count, bytes.count)
+
+        // A byte the 18i20 doesn't list (0x30) rejects the whole read.
+        var unknown = bytes; unknown[5] = 0x30
+        XCTAssertNil(p.trustedCaptureRoutes(replies: unknown))
+    }
 }
