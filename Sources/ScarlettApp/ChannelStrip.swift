@@ -39,7 +39,7 @@ struct ChannelStrip: View {
         .overlay(
             // Subtle border to make linked pairs visually obvious.
             RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(state.isLinked(channel) ? Theme.muteActive.opacity(0.45) : .clear, lineWidth: 1)
+                .strokeBorder(state.isLinked(channel) ? Theme.accent.opacity(0.45) : .clear, lineWidth: 1)
         )
     }
 

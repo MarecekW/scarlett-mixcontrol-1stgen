@@ -39,7 +39,9 @@ final class MixerState {
     var device: ScarlettDevice?
     var connection: ConnectionState = .waiting
     var firmware: String = "—"
-    var serial: String = "—"
+    /// USB serial string; nil when the unit reports none (some 1st-gen
+    /// units, e.g. an 18i20, have iSerialNumber = 0).
+    var serial: String? = nil
 
     /// Active device profile — falls back to 8i6 layout before connect.
     var profile: DeviceProfile { device?.profile ?? .scarlett8i6 }
@@ -322,16 +324,14 @@ final class MixerState {
                 let minor = (lo >> 4) * 10 + (lo & 0xf)
                 self.firmware = String(format: "v%d.%02d", major, minor)
             }
-            // 1st-gen firmware has no USB serial string descriptor
-            // (iSerialNumber = 0), so there is nothing to read.
-            self.serial = dev.serialNumber() ?? "Not available on 1st gen devices"
+            self.serial = dev.serialNumber()
             refreshFromDevice()
             loadPersistedState()
             restoringProfileState = false
             ensurePinnedDawChannels()
             if !wasConnected {
                 logEvent(.info, "Connection",
-                         "Connected to \(dev.profile.displayName) (firmware \(firmware), serial \(serial))")
+                         "Connected to \(dev.profile.displayName) (firmware \(firmware)\(serial.map { ", serial \($0)" } ?? ""))")
             }
             connection = .connected
         } catch ScarlettError.noSoftwareMixer(let name, _) {
