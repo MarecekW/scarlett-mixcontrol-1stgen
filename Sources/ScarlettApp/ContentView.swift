@@ -415,7 +415,7 @@ struct RoutingView: View {
                     }
                 }
 
-                Text("Tip: output routing is remembered by the app and re-sent at launch; capture routing is read from the interface.")
+                Text("Tip: the app remembers your routing, because the interface can't always report it.")
                     .font(.caption).foregroundStyle(Theme.textSecondary)
             }
             .padding(24)

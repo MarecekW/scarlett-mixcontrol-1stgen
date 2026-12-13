@@ -212,12 +212,12 @@ final class MixerState {
     /// input channels.  6 entries (DAW input 1..6).  Default values mirror
     /// what MixControl applies on first launch: capture 1..4 = Analog 1..4,
     /// capture 5..6 = S/PDIF 1..2.  Persisted to UserDefaults like routes.
-    /// True once `captureRoutes` holds what the hardware reported rather than a saved guess.
-    private(set) var captureRoutesFromDevice = false
     var captureRoutes: [Int: MixBus] = [
         0: .analog1, 1: .analog2, 2: .analog3, 3: .analog4,
         4: .spdif1,  5: .spdif2,
     ]
+    /// True once `captureRoutes` holds what the hardware reported rather than a saved guess.
+    private(set) var captureRoutesFromDevice = false
 
     // Matrix mixer: 18 input channels × N mix buses (6 or 8, per profile.mixBusCount).  The user-
     // facing knobs are `mixerLevels` + `mixerPans` + `mixerMutes` +
