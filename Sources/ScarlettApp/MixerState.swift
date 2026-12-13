@@ -13,6 +13,18 @@ public enum ConnectionState: Equatable {
     case connected                        // Device handle opened and last poll succeeded
     case disconnected(String)             // Was connected, lost — reason for display
     case unsupported(DeviceProfile)       // Found a Focusrite this build can't drive yet
+    case noSoftwareMixer(String)          // Found a mixer-less 1st-gen model (e.g. 2i4) — model name
+}
+
+extension ConnectionState {
+    /// The device on the bus is one this build won't drive, so retrying
+    /// can't help until it's swapped for another.
+    var isTerminalForThisDevice: Bool {
+        switch self {
+        case .unsupported, .noSoftwareMixer: return true
+        default:                             return false
+        }
+    }
 }
 
 // View model holding the live device handle, the latest peak meter reading,
@@ -27,7 +39,9 @@ final class MixerState {
     var device: ScarlettDevice?
     var connection: ConnectionState = .waiting
     var firmware: String = "—"
-    var serial: String = "—"
+    /// USB serial string; nil when the unit reports none (some 1st-gen
+    /// units, e.g. an 18i20, have iSerialNumber = 0).
+    var serial: String? = nil
 
     /// Active device profile — falls back to 8i6 layout before connect.
     var profile: DeviceProfile { device?.profile ?? .scarlett8i6 }
@@ -227,6 +241,8 @@ final class MixerState {
     // `mixerSolos`.  The per-cell gain actually sent to the device is
     // computed on demand by `effectiveGain(...)` from those four fields.
     var mixerSources: [SignalSource] = Array(repeating: .off, count: 18)
+    /// Raw matrix gains from the last `refreshFromDevice`, for link recovery.
+    @ObservationIgnored private var lastDeviceGains: [[Double]] = []
     /// One fader value per channel per stereo bus pair (M1+M2, M3+M4, M5+M6).
     /// Range off (-128 dB, `DbAxis.off`) … +6 dB, default 0.
     var mixerLevels: [[Double]] = Array(repeating: Array(repeating: 0, count: 3), count: 18)
@@ -310,16 +326,26 @@ final class MixerState {
                 let minor = (lo >> 4) * 10 + (lo & 0xf)
                 self.firmware = String(format: "v%d.%02d", major, minor)
             }
-            self.serial = dev.serialNumber() ?? "—"
+            self.serial = dev.serialNumber()
             refreshFromDevice()
             loadPersistedState()
             restoringProfileState = false
             ensurePinnedDawChannels()
             if !wasConnected {
                 logEvent(.info, "Connection",
-                         "Connected to \(dev.profile.displayName) (firmware \(firmware), serial \(serial))")
+                         "Connected to \(dev.profile.displayName) (firmware \(firmware)\(serial.map { ", serial \($0)" } ?? ""))")
             }
             connection = .connected
+        } catch ScarlettError.noSoftwareMixer(let name, _) {
+            restoringProfileState = false
+            self.device = nil
+            peaks = .empty
+            peaksHeld = .empty
+            if connection != .noSoftwareMixer(name) {
+                logEvent(.info, "Connection",
+                         "Detected \(name) (1st Gen) — no software mixer; controlled from its front panel")
+            }
+            connection = .noSoftwareMixer(name)
         } catch ScarlettError.deviceNotFound {
             restoringProfileState = false
             self.device = nil
@@ -666,6 +692,26 @@ final class MixerState {
                     }
                 }
             }
+        } else {
+            // No saved matrix (first launch, or preferences deleted): links
+            // only ever lived in UserDefaults, so recover them from the
+            // gains just read off the device.
+            linkedPairs = LinkInference.linkedPairs(
+                gains: lastDeviceGains, hasSource: mixerSources.map { $0 != .off })
+            // A recovered pair is hard L/R on the device, but the derived pans
+            // can read slightly off (low faders) or centred (mixes where the
+            // pair is silent).  Snap them, as linking does; the gains these
+            // give are the ones just read, so the device output is unchanged.
+            for left in linkedPairs {
+                for pair in 0..<stereoPairCount {
+                    mixerPans[left][pair] = -1
+                    mixerPans[left + 1][pair] = 1
+                }
+            }
+            if !linkedPairs.isEmpty {
+                let names = linkedPairs.sorted().map { "Ch \($0 + 1)/\($0 + 2)" }
+                logEvent(.info, "Link", "Restored links from device: \(names.joined(separator: ", "))")
+            }
         }
 
         if let data = defaults.data(forKey: Self.presetsKey),
@@ -852,6 +898,7 @@ final class MixerState {
                 mixerPans[ch][pair] = pan
             }
         }
+        lastDeviceGains = snapshotGains
     }
 
     // MARK: - Meter polling
@@ -1194,6 +1241,9 @@ final class MixerState {
     // they just defer to MixBus's own computed properties.
     static func pairIndex(of bus: MixBus) -> Int { bus.stereoPairIndex ?? 0 }
     static func isLeftSide(of bus: MixBus) -> Bool { bus.isLeftOfPair }
+
+    /// "Mix M1/M2" for stereo mix pair 0, and so on.
+    static func mixPairName(_ pair: Int) -> String { "Mix M\(pair * 2 + 1)/M\(pair * 2 + 2)" }
 
     func userSetMixerSource(channel: Int, source: SignalSource) {
         guard (0..<18).contains(channel) else { return }
@@ -1915,9 +1965,7 @@ final class MixerState {
             pushBusPair(channel: ch, pair: destPair)
         }
         saveMatrix()
-        let srcName = "Mix M\(sourcePair*2 + 1)+M\(sourcePair*2 + 2)"
-        let dstName = "Mix M\(destPair*2 + 1)+M\(destPair*2 + 2)"
-        logEvent(.info, "Copy", "Copied \(srcName) → \(dstName)")
+        logEvent(.info, "Copy", "Copied \(Self.mixPairName(sourcePair)) → \(Self.mixPairName(destPair))")
     }
 
     // MARK: - Master section helpers

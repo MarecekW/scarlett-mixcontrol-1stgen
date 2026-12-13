@@ -39,7 +39,7 @@ struct ChannelStrip: View {
         .overlay(
             // Subtle border to make linked pairs visually obvious.
             RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(state.isLinked(channel) ? Theme.muteActive.opacity(0.45) : .clear, lineWidth: 1)
+                .strokeBorder(state.isLinked(channel) ? Theme.accent.opacity(0.45) : .clear, lineWidth: 1)
         )
     }
 
@@ -369,7 +369,7 @@ struct LinkButton: View {
             Image(systemName: "link")
                 .font(.system(size: 10, weight: .semibold))
                 .frame(width: 22, height: 22)
-                .background(active ? Theme.muteActive : Theme.panelRaised)
+                .background(active ? Theme.accent : Theme.panelRaised)
                 .foregroundStyle(active ? .white : Theme.textSecondary)
                 .clipShape(RoundedRectangle(cornerRadius: 3))
         }
