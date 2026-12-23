@@ -17,6 +17,11 @@ final class AppController {
     /// The page in the main window.
     var page = Page.mixer
 
+    func open(mix: Int, of state: MixerState) {
+        state.selectedMix = mix
+        page = .mixer
+    }
+
     private static let showInDockKey   = "scarlett.app.showInDock.v1"
     private static let showInMenuBarKey = "scarlett.app.showInMenuBar.v1"
     private static let hasLaunchedKey  = "scarlett.app.hasLaunched.v1"

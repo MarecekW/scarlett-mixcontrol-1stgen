@@ -68,7 +68,7 @@ struct ChannelList: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
-            SourceListMeter(state: state, source: setup.channels[channel].source).padding(.horizontal, 5)
+            SourceListMeter(state: state, sources: setup.sources(ofStrip: channel).map(\.bus)).frame(width: 30).padding(.horizontal, 5)
             IconButton(symbol: isPinned ? "pin.fill" : "pin", label: "\(isPinned ? "Unpin" : "Pin") \(name)",
                        color: isPinned ? Palette.pin : Palette.inactive) { state.togglePin(channel: channel) }
             ShowButton(isShown: isShown, name: name) { state.setShown(!isShown, channels: state.targets(of: channel)) }
@@ -87,16 +87,5 @@ private struct ShowButton: View {
     var body: some View {
         IconButton(symbol: isShown ? "eye" : "eye.slash", label: "\(isShown ? "Hide" : "Show") \(name)",
                    color: isShown ? Palette.lit : Palette.inactive, action: action)
-    }
-}
-
-/// A view of its own, so that only it is redrawn with every reading.
-@MainActor
-private struct SourceListMeter: View {
-    let state: MixerState
-    let source: SignalSource
-
-    var body: some View {
-        ListMeter(db: state.peaks.level(for: source.bus, profile: state.profile)).frame(width: 30)
     }
 }

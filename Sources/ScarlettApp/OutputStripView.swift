@@ -19,7 +19,7 @@ struct OutputStripView: View {
         let choice = state.routeChoice(ofPair: pair)
         let isPanelMuted = isMonitor && state.frontPanelMutes
         let isSilent = state.masterMuted || isPanelMuted || (hasLevel && outputs.allSatisfy(state.outputMuted))
-        Strip(name: pair.label, background: isSilent ? Palette.silentStrip : Palette.outputStrip, number: number) {
+        Strip(name: pair.label, background: isSilent ? Palette.silentStrip : Palette.outputStrip, number: MixerState.number(of: pair)) {
             SourceMenu(title: setup.title(of: choice), label: "Source for \(pair.label)",
                        fill: Palette.routeField(setup.color(of: choice))) { routes(choice) }
         } tags: {
@@ -65,9 +65,6 @@ struct OutputStripView: View {
         }
     }
 
-    /// Outputs as macOS and the back panel count them.
-    private var number: String { "Out " + outputs.map { "\($0 + 1)" }.joined(separator: "+") }
-
     private var level: Binding<Double> {
         Binding { state.pairAtten(leftWValue: left) } set: { state.userSetPairAtten(leftWValue: left, db: $0) }
     }
@@ -107,45 +104,6 @@ struct OutputStripView: View {
                   unavailable: state.frontPanelDims ? "Dimmed with the button on the interface" : nil) {
             state.userToggleDim()
         }
-    }
-}
-
-/// Menu items that choose what a pair plays, as one stereo source or each side
-/// on its own.
-struct RouteItems: View {
-    let setup: MixerSetup
-    let profile: DeviceProfile
-    let choice: RouteChoice
-    let choose: (RouteChoice) -> Void
-
-    var body: some View {
-        let sources = profile.routerPickerSources.map { profile.mixBus(fromWireByte: $0.byte) }.filter { $0 != .off }
-        let pairs = SignalSource.stereoPairs(in: sources.compactMap { SignalSource(rawValue: $0.rawValue) })
-        Picker("Source", selection: Binding(get: { choice }, set: choose)) {
-            Text("Off").tag(RouteChoice.off)
-            Section("Mixes") {
-                ForEach(setup.mixChoices, id: \.self) { Text(setup.title(of: $0)).tag($0) }
-            }
-            Section("Playback") {
-                ForEach(pairs.filter(\.left.isPlayback)) { Text($0.name).tag(RouteChoice.sources($0)) }
-            }
-            Section("Inputs") {
-                ForEach(pairs.filter { !$0.left.isPlayback }) { Text($0.name).tag(RouteChoice.sources($0)) }
-            }
-        }
-        .pickerStyle(.inline).labelsHidden()
-        Divider()
-        side("Left", choice.sides.left, sources) { choose(setup.routeChoice(left: $0, right: choice.sides.right)) }
-        side("Right", choice.sides.right, sources) { choose(setup.routeChoice(left: choice.sides.left, right: $0)) }
-    }
-
-    private func side(_ title: String, _ current: MixBus?, _ sources: [MixBus],
-                      _ set: @escaping (MixBus?) -> Void) -> some View {
-        Picker(title, selection: Binding(get: { current }, set: set)) {
-            Text("Off").tag(MixBus?.some(.off))
-            ForEach(sources) { Text(setup.title(ofSide: $0)).tag(MixBus?.some($0)) }
-        }
-        .pickerStyle(.menu)
     }
 }
 

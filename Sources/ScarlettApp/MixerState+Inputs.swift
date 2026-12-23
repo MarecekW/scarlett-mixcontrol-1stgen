@@ -23,6 +23,9 @@ extension MixerState {
 
     // MARK: - USB inputs (0-based)
 
+    /// Whether the Mac records something else than at first.
+    func isUSBInputChanged(_ input: Int) -> Bool { usbInputs[input] != profile.defaultCaptureSources[input] }
+
     /// Choose what the Mac records on a USB input.
     func userSetCaptureRoute(channel: Int, to source: MixBus) { setUSBInputs([channel: source]) }
 
@@ -51,6 +54,11 @@ extension MixerState {
     func userSetClock(_ source: ClockSource) {
         clock = source
         sync?.perform { try $0.setClockSource(source) }
+    }
+
+    static let sampleRates: [UInt32] = [44100, 48000, 88200, 96000]
+    static func title(ofSampleRate hz: UInt32) -> String {
+        (Double(hz) / 1000).formatted(.number.precision(.fractionLength(0...1))) + " kHz"
     }
 
     /// Through macOS, so it plays at the right speed.  Straight to the

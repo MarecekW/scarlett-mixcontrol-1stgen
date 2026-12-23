@@ -323,4 +323,13 @@ final class EditingTests: XCTestCase {
         }
         XCTAssertEqual(DeskWidths(available: 2000, pinned: 0, channels: 3, outputs: 2).channels, 220)
     }
+
+    func testTheCopiedLogHasNoSerialNumber() {
+        let rig = connected()
+        rig.state.serial = "A1B2C3"
+        rig.state.logEvent(.warning, "USB", "Something")
+        XCTAssertTrue(rig.state.logText.contains("Scarlett 18i8"))
+        XCTAssertTrue(rig.state.logText.contains("Something"))
+        XCTAssertFalse(rig.state.logText.contains("A1B2C3"))
+    }
 }

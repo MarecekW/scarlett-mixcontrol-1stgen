@@ -96,6 +96,10 @@ public struct DeviceProfile: Sendable, Equatable {
         wValue < controlledOutputCount
     }
 
+    public var clockSources: [ClockSource] {
+        sources.contains { $0.displayName.hasPrefix("ADAT") } ? [.internalClock, .spdif, .adat] : [.internalClock, .spdif]
+    }
+
     /// True when the device has a hardware monitor section the app should
     /// mirror (front-panel volume knob + DIM/MUTE buttons, readable via
     /// `getHardwareMonitorControls`).  Only the 18i20 in the 1st-gen family.

@@ -2,7 +2,7 @@ import SwiftUI
 import ScarlettCore
 
 enum Page: String, CaseIterable, Identifiable {
-    case mixer = "Mixer", routing = "Routing", device = "Device"
+    case mixer = "Mixer", allMixes = "All mixes", routing = "Routing", device = "Device"
     var id: Self { self }
 }
 
@@ -20,9 +20,10 @@ struct MainWindow: View {
             Rectangle().fill(Palette.line.color).frame(height: 1)
             Group {
                 switch app.page {
-                case .device: DeviceView(state: state)   // its log is there to find out why nothing connects
+                case .device: DevicePage(state: state)   // its log is there to find out why nothing connects
                 case .mixer: whenReady { MixerPage(state: state, setup: $0) }
-                case .routing: whenReady { _ in RoutingView(state: state) }
+                case .allMixes: whenReady { AllMixesPage(state: state, setup: $0) }
+                case .routing: whenReady { RoutingPage(state: state, setup: $0) }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -57,7 +58,7 @@ private struct TitleBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Color.clear.frame(width: 78)   // close, minimise, zoom
+            Color.clear.frame(width: 90)   // close, minimise, zoom
             status
             pages
             Spacer(minLength: 10)
@@ -100,9 +101,8 @@ private struct TitleBar: View {
     private var statusText: (RGB, String) {
         guard state.isConnected else { return (Palette.inactive, "Not connected") }
         guard state.syncLocked else { return (Palette.meterMid, "No clock lock") }
-        let rate = (Double(state.sampleRate) / 1000).formatted(.number.precision(.fractionLength(0...1)))
         let clock = state.clock == .internalClock ? "internal" : state.clock.displayName
-        return (Palette.connected, "\(rate) kHz, \(clock) clock")
+        return (Palette.connected, "\(MixerState.title(ofSampleRate: state.sampleRate)), \(clock) clock")
     }
 
     private var pages: some View {

@@ -98,7 +98,7 @@ struct ChannelStripView: View {
 /// What right-clicking the parts of a channel strip offers.  Applies to all
 /// selected channels if this is one of them.
 @MainActor
-private struct ChannelMenus {
+struct ChannelMenus {
     let state: MixerState
     let setup: MixerSetup
     let channel: Int

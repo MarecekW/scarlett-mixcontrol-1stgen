@@ -42,7 +42,7 @@ final class MainWindowTests: XCTestCase {
     /// The page's bar lies behind the title bar, which must not take its
     /// clicks, and neither may a page that scrolls.
     func testButtonsBehindTheTitleBarGetClicks() {
-        for (page, x) in [(Page.routing, 305.0), (.device, 370), (.mixer, 243), (.device, 110)] {
+        for (page, x) in [(Page.allMixes, 317.0), (.routing, 390), (.device, 452), (.mixer, 255), (.device, 110)] {
             click(point(x, 20))
             XCTAssertEqual(AppController.shared.page, page)
         }
@@ -94,7 +94,46 @@ final class MainWindowTests: XCTestCase {
         XCTAssertEqual(state.setup?[0, 0].level, -9)
     }
 
+    // SwiftUI ignores drags that don't come from a real mouse, so bars and
+    // faders can't be moved here.
+    func testMutesAndHeadingsInAllMixes() {
+        show(.allMixes)
+        click(point(412, 91))
+        XCTAssertEqual(state.setup?[0, 0].isMuted, true)
+        XCTAssertEqual(state.setup?[0, 2].isMuted, false)
+        state.undo()
+        XCTAssertEqual(state.setup?[0, 0].isMuted, false)
+        click(point(560, 63))   // the second mix
+        XCTAssertEqual(AppController.shared.page, .mixer)
+        XCTAssertEqual(state.selectedMix, 2)
+    }
+
+    func testSplittingAnOutputAndJoiningItAgain() {
+        show(.routing)
+        let split = point(1064, 98)
+        click(split)
+        XCTAssertEqual(state.setup?.outputs[1], .m2)   // only shows both sides
+        click(split)
+        state.edit { $0.outputs[1] = .analog1 }
+        settle()
+        click(split)
+        XCTAssertEqual([state.setup?.outputs[0], state.setup?.outputs[1]], [.m1, .m2])
+        click(point(80, 98))
+        XCTAssertEqual(AppController.shared.page, .mixer)
+    }
+
     // MARK: - Input
+
+    private func show(_ page: Page) {
+        AppController.shared.page = page
+        settle()
+    }
+
+    private func mouseEvent(_ type: NSEvent.EventType, _ location: CGPoint, clickCount: Int = 1) -> NSEvent {
+        NSEvent.mouseEvent(
+            with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clickCount, pressure: 1)!
+    }
 
     /// From the top left.
     private func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: 600 - y) }
@@ -102,9 +141,7 @@ final class MainWindowTests: XCTestCase {
     private func click(_ point: CGPoint, count: Int = 1) {
         for clickCount in 1...count {
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                send(NSEvent.mouseEvent(
-                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clickCount, pressure: 1))
+                send(mouseEvent(type, point, clickCount: clickCount))
             }
         }
         settle()
@@ -149,4 +186,6 @@ final class MainWindowTests: XCTestCase {
 private final class KeyWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var isKeyWindow: Bool { true }
+    /// Stays off screen: macOS would move it back into view.
+    override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
 }

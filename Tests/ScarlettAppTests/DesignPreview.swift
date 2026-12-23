@@ -23,6 +23,9 @@ final class DesignPreview: XCTestCase {
             }
         }
         .background(Palette.line.color)
+        for input in 0..<18 { rig.state.applyUSBInputs([input: DeviceProfile.scarlett18i8.defaultCaptureSources[input]]) }
+        rig.state.applyUSBInputs([8: .m1, 9: .m2])
+        rig.state.visibleUSBInputCount = 18
         let outputs = HStack(spacing: 1) {
             ForEach(rig.state.physicalOutputGroups, id: \.label) {
                 OutputStripView(state: rig.state, setup: setup, pair: $0)

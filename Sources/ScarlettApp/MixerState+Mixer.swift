@@ -35,6 +35,12 @@ extension MixerState {
         resend ? sync.setAndResend(image) : sync.set(image)
     }
 
+    /// All of it again, in case other software changed the interface.
+    func resendEverything() {
+        sendSetup(resend: true)
+        applyUSBInputs(usbInputs)
+    }
+
     /// Fold a stereo mix to mono for everything that plays it.
     func setMono(_ isOn: Bool, mixPair: Int) {
         guard let setup, !setup.splitMixPairs.contains(mixPair) else { return }
@@ -75,7 +81,7 @@ extension MixerState {
     /// that failed.
     func saveToFlash() async -> Bool {
         guard let sync else { return false }
-        sendSetup(resend: true)
+        resendEverything()
         do {
             try await sync.performWhenSent { try $0.saveSettingsToHardware() }
             logEvent(.info, "Setup", "Saved to the interface")

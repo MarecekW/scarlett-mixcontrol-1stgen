@@ -18,6 +18,10 @@ extension MixerState {
         }
         return groups
     }
+    /// "Out 1+2", as macOS and the back panel count them.
+    static func number(of pair: OutputPair) -> String {
+        "Out " + pair.outputs.map { "\($0.wValue + 1)" }.joined(separator: "+")
+    }
     var visibleOutputGroups: [OutputPair] { physicalOutputGroups.filter { visiblePairLabels.contains($0.label) } }
     /// Pairs with a volume; digital outputs have none.
     var menuBarEligibleGroups: [OutputPair] {

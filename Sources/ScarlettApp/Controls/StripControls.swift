@@ -105,6 +105,8 @@ struct SourceMenu<Items: View>: View {
     let title: String
     let label: String
     var fill = Palette.field
+    /// Where there's room for one.
+    var showsArrow = false
     @ViewBuilder let items: Items
 
     var body: some View {
@@ -112,7 +114,10 @@ struct SourceMenu<Items: View>: View {
             Text(title).font(.system(size: 10.5)).tracking(-0.15).foregroundStyle(Palette.text.color)
                 .lineLimit(1).minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .padding(.horizontal, 3)
+                .overlay(alignment: .trailing) {
+                    if showsArrow { Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .semibold)) }
+                }
+                .padding(.horizontal, showsArrow ? 6 : 3)
                 .background(fill)
                 .clipShape(RoundedRectangle(cornerRadius: 2))
                 .contentShape(Rectangle())

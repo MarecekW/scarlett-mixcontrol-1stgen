@@ -39,12 +39,8 @@ struct Fader: View {
             }
             // All of it can be grabbed; offsets don't count for the size.
             .frame(width: geometry.size.width, height: height, alignment: .top)
-            .modifier(Adjustable(
-                position: Binding { scale.position(of: db) } set: { db = scale.db(at: $0) },
-                axis: .vertical, length: travel,
-                label: label, valueText: LevelText.fader(db) + " dB",
-                step: { direction, isFine in db = scale.stepped(db, direction, isFine: isFine) },
-                reset: reset, editing: editing))
+            .modifier(Adjustable(db: $db, scale: scale, axis: .vertical, length: travel, label: label,
+                                 reset: reset, editing: editing))
         }
         .frame(width: 24)
     }
@@ -61,6 +57,46 @@ struct Fader: View {
             .brightness(isSilent ? -0.25 : 0)
             .frame(width: Self.capSize.width, height: Self.capSize.height)
             .shadow(color: .black.opacity(0.67), radius: 2, y: 2)
+    }
+}
+
+/// A fader lying down, as a bar with its level on it.
+struct LevelBar: View {
+    @Binding var db: Double
+    let scale: LevelScale
+    let color: RGB
+    let label: String
+    var isSilent = false
+    let reset: () -> Void
+    let editing: (Bool) -> Void
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            ZStack(alignment: .leading) {
+                Palette.well.color
+                color.over(RGB(grey: 34), 0.6).color
+                    .overlay(alignment: .trailing) { Palette.lit.color.frame(width: 2) }
+                    .frame(width: max(2, width * scale.position(of: db)))
+                    .opacity(isSilent ? 0.3 : 1)
+                Text(LevelText.fader(db)).font(.system(size: 10.5).monospacedDigit())
+                    .foregroundStyle((isSilent ? Palette.secondaryText : Palette.text).color)
+                    .padding(.trailing, 6).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .modifier(Adjustable(db: $db, scale: scale, axis: .horizontal, length: width, label: label,
+                                 reset: reset, editing: editing))
+        }
+    }
+}
+
+private extension Adjustable {
+    /// For a level on a scale.
+    init(db: Binding<Double>, scale: LevelScale, axis: Axis, length: CGFloat, label: String,
+         reset: @escaping () -> Void, editing: @escaping (Bool) -> Void) {
+        self.init(position: Binding { scale.position(of: db.wrappedValue) } set: { db.wrappedValue = scale.db(at: $0) },
+                  axis: axis, length: length, label: label, valueText: LevelText.fader(db.wrappedValue) + " dB",
+                  step: { direction, isFine in db.wrappedValue = scale.stepped(db.wrappedValue, direction, isFine: isFine) },
+                  reset: reset, editing: editing)
     }
 }
 
