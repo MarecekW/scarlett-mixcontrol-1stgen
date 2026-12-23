@@ -30,4 +30,15 @@ final class ScarlettDeviceTests: XCTestCase {
         XCTAssertEqual(try dev.getMixerGain(channel: 0, bus: .m1), 0)
         XCTAssertEqual(try dev.getMixerSource(channel: 0), .daw1)
     }
+
+    func testOnlyThe18i20IsAskedForItsFrontPanel() {
+        for profile in DeviceProfile.all {
+            let dev = ScarlettDevice(profile: profile, transport: FakeTransport(reads: .real), writesAllowed: false)
+            if profile == .scarlett18i20 {
+                XCTAssertNoThrow(try dev.getHardwareMonitorControls())
+            } else {
+                XCTAssertThrowsError(try dev.getHardwareMonitorControls()) { XCTAssertTrue($0 is ScarlettError) }
+            }
+        }
+    }
 }

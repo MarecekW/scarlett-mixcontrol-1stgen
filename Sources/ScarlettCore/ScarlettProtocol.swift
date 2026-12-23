@@ -605,7 +605,13 @@ extension ScarlettDevice {
     /// byte 2 = MUTE button, byte 3 = DIM button (order verified on real
     /// 18i20 hardware).  MixControl polled this and pushed changes into
     /// its UI via setGainFromHW/setDimFromHW/setMuteFromHW.
+    ///
+    /// Never sent to other models: an 18i8 refused it, and then answered no
+    /// request at all until it was switched off and on.
     public func getHardwareMonitorControls() throws -> HardwareMonitorState {
+        guard profile.hasHardwareMonitorControls else {
+            throw ScarlettError.invalidArgument("the \(profile.modelName) doesn't report its front panel")
+        }
         let r = try controlIn(cmd: 0x03, value: 0x0004, index: 0x3c00, length: 4)
         return HardwareMonitorState(
             potAttenuationDb: -Double(r[0]),
