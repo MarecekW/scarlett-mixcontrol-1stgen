@@ -42,8 +42,9 @@ public final class FakeTransport: ControlTransport, @unchecked Sendable {
     }
 
     /// What the interface holds now, whether or not it can be read back.
-    public func stored(index: UInt16, value: UInt16) -> [UInt8]? {
-        lock.withLock { memory[Address(index: index, value: value)] }
+    /// Two zeros if it was never set, as reads answer too.
+    public func stored(index: UInt16, value: UInt16) -> [UInt8] {
+        lock.withLock { memory[Address(index: index, value: value)] ?? [0, 0] }
     }
 
     /// Make transfers to matching addresses fail; nil lets all through again.

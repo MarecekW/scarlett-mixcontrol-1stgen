@@ -1,0 +1,258 @@
+import Foundation
+
+/// Everything a user sets up in the mixer: the saved state, presets, snapshot
+/// files and undo all use this one type.  Output levels, USB inputs and
+/// hardware switches aren't part of it.
+///
+/// Mixes are the device's single buses (M1, M2, …).  Two neighbours form a
+/// stereo mix unless the pair is in `splitMixPairs`; a stereo mix is stored in
+/// its left bus.  In the same way a linked channel pair is stored in its left
+/// channel.
+public struct MixerSetup: Codable, Equatable, Sendable {
+    public struct Send: Codable, Equatable, Sendable {
+        /// Fader, `MixGain.floorDb` (off) … `MixGain.maxDb`.
+        public var level: Double = 0
+        /// -1 … +1; the balance of a linked pair.
+        public var pan: Double = 0
+        /// 1 = full stereo, 0 = mono.  Linked pairs only.
+        public var width: Double = 1
+        public var isMuted = false
+        public var isSoloed = false
+
+        public init(level: Double = 0, pan: Double = 0, width: Double = 1,
+                    isMuted: Bool = false, isSoloed: Bool = false) {
+            self.level = level
+            self.pan = pan
+            self.width = width
+            self.isMuted = isMuted
+            self.isSoloed = isSoloed
+        }
+    }
+
+    public struct Channel: Codable, Equatable, Sendable {
+        public var source: SignalSource = .off
+        /// Empty: show the source's name.
+        public var name = ""
+        /// Palette index; nil = no colour chosen.
+        public var color: Int?
+        /// One per mix bus.
+        public var sends: [Send]
+    }
+
+    public struct Mix: Codable, Equatable, Sendable {
+        /// Empty: show the default name.
+        public var name = ""
+        public var color: Int?
+    }
+
+    public let productID: UInt16
+    public var channels: [Channel]
+    public var mixes: [Mix]
+    /// Left channels (0, 2, …) of linked pairs.
+    public private(set) var linkedChannels: Set<Int> = []
+    /// Mix pairs (0 = M1+M2, …) used as two mono mixes.
+    public private(set) var splitMixPairs: Set<Int> = []
+    /// What each output plays, by route number.  A missing output is unknown:
+    /// it's shown as not set and never sent.
+    public var outputs: [UInt16: MixBus] = [:]
+
+    /// All channels off, every fader at 0 dB, every output not set.
+    public init(profile: DeviceProfile) {
+        productID = profile.productID
+        mixes = Array(repeating: Mix(), count: profile.mixBusCount)
+        channels = Array(
+            repeating: Channel(sends: Array(repeating: Send(), count: profile.mixBusCount)),
+            count: profile.matrixInputCount
+        )
+    }
+
+    /// Whether this fits the model: right product, sizes and pair numbers.
+    /// Check anything that was read from disk.
+    public func isValid(for profile: DeviceProfile) -> Bool {
+        productID == profile.productID
+            && channels.count == profile.matrixInputCount
+            && mixes.count == profile.mixBusCount
+            && channels.allSatisfy { $0.sends.count == profile.mixBusCount
+                && profile.supportedWireByte(for: $0.source) != nil
+                && $0.sends.allSatisfy { $0.level.isFinite && $0.pan.isFinite && $0.width.isFinite } }
+            && linkedChannels.allSatisfy { $0.isMultiple(of: 2) && channels.indices.contains($0 + 1) }
+            && splitMixPairs.allSatisfy { (0..<profile.stereoPairCount).contains($0) }
+            && outputs.allSatisfy { output, source in
+                profile.physicalOutputs.contains { $0.wValue == output }
+                    && profile.supportedWireByte(for: source) != nil
+            }
+    }
+
+    // MARK: - Pairs
+
+    public func isLinked(_ channel: Int) -> Bool { linkedChannels.contains(Self.leftOfPair(channel)) }
+    public func isStereoMix(_ bus: Int) -> Bool { !splitMixPairs.contains(bus / 2) }
+
+    /// The channel that holds this channel's settings.
+    public func strip(of channel: Int) -> Int { isLinked(channel) ? Self.leftOfPair(channel) : channel }
+    /// The bus that holds this bus's settings.
+    public func mix(of bus: Int) -> Int { isStereoMix(bus) ? Self.leftOfPair(bus) : bus }
+
+    /// Channels with a strip of their own (a linked pair has one).
+    public var strips: [Int] { channels.indices.filter { strip(of: $0) == $0 } }
+    /// Buses with a tab of their own (a stereo mix has one).
+    public var mixTabs: [Int] { mixes.indices.filter { mix(of: $0) == $0 } }
+
+    private static func leftOfPair(_ index: Int) -> Int { index - index % 2 }
+
+    /// The settings of a strip in a mix, whichever side of a pair is asked for.
+    public subscript(channel: Int, bus: Int) -> Send {
+        get { channels[strip(of: channel)].sends[mix(of: bus)] }
+        set { channels[strip(of: channel)].sends[mix(of: bus)] = newValue }
+    }
+
+    // MARK: - Gains
+
+    public func hasSolo(inMix bus: Int) -> Bool {
+        strips.contains { self[$0, bus].isSoloed }
+    }
+
+    /// What the matrix has to apply from a channel to a bus, in dB.
+    /// `monoMixPairs` are stereo mixes folded to mono.
+    public func gain(channel: Int, bus: Int, monoMixPairs: Set<Int> = []) -> Double {
+        let send = self[channel, bus]
+        if send.isMuted || (hasSolo(inMix: bus) && !send.isSoloed) { return MixGain.floorDb }
+        return unmutedGain(channel: channel, bus: bus, mono: monoMixPairs.contains(bus / 2))
+    }
+
+    private func unmutedGain(channel: Int, bus: Int, mono: Bool = false) -> Double {
+        let level = self[channel, bus].level
+        let sides = sideFactors(channel: channel, bus: bus)
+        let factor: Double
+        if !isStereoMix(bus) || !mono {
+            factor = bus.isMultiple(of: 2) ? sides.left : sides.right
+        } else {
+            factor = (sides.left + sides.right) / 2
+        }
+        guard level > MixGain.floorDb, factor > 0 else { return MixGain.floorDb }
+        return max(MixGain.floorDb, level + 20 * log10(factor))
+    }
+
+    /// How a channel's signal is spread over the two buses, before its fader.
+    private func sideFactors(channel: Int, bus: Int) -> MixGain.Sides {
+        let send = self[channel, bus]
+        guard isStereoMix(bus) else {
+            // A mono mix takes half of each side of a stereo pair.
+            let factor = isLinked(channel) ? 0.5 : 1
+            return .init(left: factor, right: factor)
+        }
+        let pan = MixGain.panFactors(send.pan)
+        guard isLinked(channel) else { return pan }
+        let width = MixGain.widthFactors(send.width)
+        return channel.isMultiple(of: 2)
+            ? .init(left: width.own * pan.left, right: width.other * pan.right)
+            : .init(left: width.other * pan.left, right: width.own * pan.right)
+    }
+
+    // MARK: - Changing pairs
+
+    /// Make a channel and its neighbour one stereo strip: full width, centred,
+    /// at the quieter of the two levels.  An empty right side gets the source
+    /// that belongs to the left one, unless another channel uses it.
+    public mutating func link(channel: Int) {
+        let left = Self.leftOfPair(channel), right = left + 1
+        guard channels.indices.contains(right), !linkedChannels.contains(left) else { return }
+        for bus in mixes.indices {
+            let l = channels[left].sends[bus], r = channels[right].sends[bus]
+            channels[left].sends[bus] = Send(level: min(l.level, r.level),
+                                             isMuted: l.isMuted || r.isMuted,
+                                             isSoloed: l.isSoloed || r.isSoloed)
+        }
+        if channels[right].source == .off, let partner = channels[left].source.stereoRightPartner,
+           !channels.contains(where: { $0.source == partner }) {
+            channels[right].source = partner
+        }
+        linkedChannels.insert(left)
+    }
+
+    /// Split a linked pair into two channels that sound the same as before.
+    public mutating func unlink(channel: Int) {
+        let left = Self.leftOfPair(channel)
+        guard linkedChannels.contains(left) else { return }
+        let before = self
+        linkedChannels.remove(left)
+        for ch in [left, left + 1] {
+            for bus in mixes.indices { channels[ch].sends[bus] = before.unlinkedSend(channel: ch, bus: bus) }
+        }
+    }
+
+    /// The settings that give one channel of a linked pair the gains it has.
+    private func unlinkedSend(channel: Int, bus: Int) -> Send {
+        var send = self[channel, bus]
+        let sides = sideFactors(channel: channel, bus: bus)
+        // Worked out at 0 dB, so a fader that's off keeps its pan.
+        let shape = MixGain.levelAndPan(leftDb: MixGain.db(factor: sides.left),
+                                        rightDb: MixGain.db(factor: sides.right))
+        let isSilent = send.level <= MixGain.floorDb || shape.level <= MixGain.floorDb
+        send.level = isSilent ? MixGain.floorDb : max(MixGain.floorDb, send.level + shape.level)
+        send.pan = shape.pan
+        send.width = 1
+        return send
+    }
+
+    /// Use a stereo mix as two mono mixes.  Single channels keep their gains.
+    public mutating func splitMix(pair: Int) {
+        let left = pair * 2, right = left + 1
+        guard mixes.indices.contains(right), !splitMixPairs.contains(pair) else { return }
+        let before = self
+        for ch in strips {
+            for bus in [left, right] {
+                var send = before[ch, bus]
+                if !isLinked(ch) { send.level = before.unmutedGain(channel: ch, bus: bus) }
+                send.pan = 0
+                send.width = 1
+                channels[ch].sends[bus] = send
+            }
+        }
+        splitMixPairs.insert(pair)
+    }
+
+    /// Whether joining two mono mixes would lose settings of the right one.
+    public func joiningLosesSettings(pair: Int) -> Bool {
+        strips.contains { channels[$0].sends[pair * 2] != channels[$0].sends[pair * 2 + 1] }
+    }
+
+    /// Make two mono mixes one stereo mix with the left one's settings.
+    public mutating func joinMix(pair: Int) { splitMixPairs.remove(pair) }
+
+    // MARK: - Sources
+
+    /// Feed a channel.  The source is taken from any other channel that has
+    /// it: the interface would play it twice.
+    public mutating func setSource(_ source: SignalSource, channel: Int) {
+        if source != .off {
+            for ch in channels.indices where ch != channel && channels[ch].source == source {
+                channels[ch].source = .off
+            }
+        }
+        channels[channel].source = source
+    }
+
+    /// Keep only the first channel with each source.
+    mutating func removeDuplicateSources() {
+        var seen = Set<SignalSource>()
+        for ch in channels.indices where channels[ch].source != .off {
+            if !seen.insert(channels[ch].source).inserted { channels[ch].source = .off }
+        }
+    }
+
+    /// Link without changing any setting, for state that already is a pair.
+    mutating func markLinked(_ left: Int) { linkedChannels.insert(left) }
+
+    // MARK: - Copying
+
+    /// Give a mix the settings of another one of the same kind.
+    public mutating func copyMix(from source: Int, to destination: Int) {
+        guard isStereoMix(source) == isStereoMix(destination), mix(of: source) != mix(of: destination)
+        else { return }
+        for ch in strips { self[ch, destination] = self[ch, source] }
+    }
+}
+
+extension SignalSource: Codable {}
+extension MixBus: Codable {}
