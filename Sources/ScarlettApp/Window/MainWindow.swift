@@ -21,7 +21,12 @@ struct MainWindow: View {
             Group {
                 switch app.page {
                 case .device: DeviceView(state: state)   // its log is there to find out why nothing connects
-                case .mixer: whenReady { MixerPage(state: state, setup: $0) }
+                case .mixer:
+                    if state.isConnected, state.setup == nil {
+                        PageWithoutSetup(state: state)
+                    } else {
+                        whenReady { MixerPage(state: state, setup: $0) }
+                    }
                 case .routing: whenReady { _ in RoutingView(state: state) }
                 }
             }
@@ -60,8 +65,9 @@ private struct TitleBar: View {
             Spacer(minLength: 10)
             HStack(spacing: 10) {
                 if state.isConnected {
-                    if state.masterMuted, page != .mixer {
-                        MuteAllButton(state: state, title: "Outputs muted, click to unmute")
+                    // The mixer has its own, once there is one.
+                    if page == .mixer ? state.setup == nil : state.masterMuted {
+                        MuteAllButton(state: state, title: state.masterMuted ? "Outputs muted, click to unmute" : "Mute all")
                     }
                     presets
                 }
@@ -135,6 +141,44 @@ private struct TitleBar: View {
         .help(state.loadedPresetModified ? "Presets. Changed since it was loaded." : "Presets")
         .popover(isPresented: $showsPresets, arrowEdge: .bottom) {
             PresetsMenu(state: state) { showsPresets = false }
+        }
+    }
+}
+
+/// What can be controlled while the mixer's settings aren't known: outputs
+/// and input switches.
+@MainActor
+private struct PageWithoutSetup: View {
+    let state: MixerState
+
+    var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: DeskWidths.gap) {
+                VStack(spacing: 10) {
+                    StatusMessage(state: state)
+                    inputs
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                OutputArea(state: state, setup: MixerSetup(profile: state.profile),
+                           width: DeskWidths(available: geometry.size.width - 16, pinned: 0, channels: 0,
+                                             outputs: state.visibleOutputGroups.count).outputs)
+            }
+            .padding(8)
+        }
+    }
+
+    private var inputs: some View {
+        let profile = state.profile
+        let inputs = Set(profile.impedanceChannels + profile.padChannels + profile.hiLoChannels).sorted()
+        return HStack(alignment: .top, spacing: 10) {
+            ForEach(inputs, id: \.self) { input in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Analog \(input)").font(.system(size: 11)).foregroundStyle(Palette.secondaryText.color)
+                    HStack(spacing: 2) { InputSwitches(state: state, label: "Analog \(input)", inputs: [input]) }
+                        .frame(height: 16)
+                }
+                .frame(width: StripMetrics.width - 10)
+            }
         }
     }
 }

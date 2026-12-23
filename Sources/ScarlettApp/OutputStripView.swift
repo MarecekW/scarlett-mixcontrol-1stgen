@@ -6,6 +6,7 @@ import ScarlettCore
 @MainActor
 struct OutputStripView: View {
     let state: MixerState
+    /// An empty one while there's none.
     let setup: MixerSetup
     let pair: MixerState.OutputPair
     @State private var isTyping = false
@@ -22,6 +23,7 @@ struct OutputStripView: View {
         Strip(name: pair.label, background: isSilent ? Palette.silentStrip : Palette.outputStrip, number: number) {
             SourceMenu(title: setup.title(of: choice), label: "Source for \(pair.label)",
                        fill: Palette.routeField(setup.color(of: choice))) { routes(choice) }
+                .disabled(state.setup == nil)
         } tags: {
             if isMonitor { monoButton(choice); dimButton }
         } pan: {
@@ -78,7 +80,7 @@ struct OutputStripView: View {
             Button("Reset to 0 dB") { level.wrappedValue = 0 }
             Button("Set Level…") { isTyping = true }
         }
-        Menu("Source") { routes(choice) }
+        Menu("Source") { routes(choice) }.disabled(state.setup == nil)
         Divider()
         Button("Hide \(pair.label)") { state.userToggleOutputPairVisible(label: pair.label) }
     }
@@ -91,7 +93,7 @@ struct OutputStripView: View {
     private func monoButton(_ choice: RouteChoice) -> some View {
         if case .stereoMix(let mixPair) = choice {
             let isOn = state.monoMixPairs.contains(mixPair)
-            let others = state.listeners(toMixPair: mixPair, except: pair)
+            let others = state.listeners(toMix: mixPair * 2, except: pair)
             let also = others.isEmpty ? "" : " Also affects \(others.formatted(.list(type: .and)))."
             TagButton(title: "MONO", help: "Play \(setup.title(ofMix: mixPair * 2)) in mono.\(also)", label: pair.label,
                       isOn: isOn) { state.setMono(!isOn, mixPair: mixPair) }
@@ -176,25 +178,6 @@ private struct OutputPeak: View {
         let isClipped = pair.outputs.contains { state.sourceLevel(ofOutput: $0.wValue, in: state.peaksMax) >= LevelText.clip }
         PeakField(peak: peaks.max() ?? -.infinity, isClipped: isClipped) {
             pair.outputs.forEach { state.clearMaxPeak(state.setup?.outputs[$0.wValue] ?? .off) }
-        }
-    }
-}
-
-extension MixerSetup {
-    /// As chosen, or else one for each pair, so mixes can be told apart.
-    func colorIndex(ofMix bus: Int) -> Int {
-        let chosen = mixes[mix(of: bus)].color
-        return chosen.flatMap { Palette.choices.indices.contains($0) ? $0 : nil } ?? [7, 4, 9, 11][bus / 2 % 4]
-    }
-
-    func color(ofMix bus: Int) -> RGB { Palette.choices[colorIndex(ofMix: bus)] }
-
-    /// The colour of the mix; nil for anything else.
-    func color(of choice: RouteChoice) -> RGB? {
-        switch choice {
-        case .stereoMix(let pair): return color(ofMix: pair * 2)
-        case .monoMix(let bus):    return color(ofMix: bus)
-        default:                   return nil
         }
     }
 }

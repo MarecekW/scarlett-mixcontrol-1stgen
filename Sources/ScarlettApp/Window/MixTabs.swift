@@ -67,15 +67,15 @@ private struct MixTab: View {
                     Text(name).font(.system(size: isCurrent ? 12.5 : 11, weight: isCurrent ? .semibold : .regular))
                         .lineLimit(1)
                     Spacer(minLength: 0)
-                    if state.monoMixPairs.contains(pair) { mark("MONO", "This mix is played in mono") }
-                    if state.hasHiddenSolo(inMix: mix) { mark("S", "A hidden channel is soloed") }
+                    if state.monoMixPairs.contains(pair) { mark("MONO", Palette.tag, "This mix is played in mono") }
+                    if state.hasHiddenSolo(inMix: mix) { mark("S", Palette.solo, "A hidden channel is soloed") }
                 }
                 .padding(.leading, 10).padding(.trailing, isCurrent ? 2 : 8)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(plays.isEmpty ? "Not routed to an output" : "Plays on \(plays.formatted(.list(type: .and)))")
+            .help(listeners.isEmpty ? "Not routed to an output" : "Feeds \(listeners.formatted(.list(type: .and)))")
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
             if isCurrent {
                 Button { isEditing = true } label: {
@@ -104,14 +104,12 @@ private struct MixTab: View {
         }
     }
 
-    private var plays: [String] {
-        state.physicalOutputGroups.filter { state.routeChoice(ofPair: $0) == choice }.map(\.label)
-    }
+    private var listeners: [String] { state.listeners(toMix: mix) }
 
-    private func mark(_ text: String, _ help: String) -> some View {
+    private func mark(_ text: String, _ color: RGB, _ help: String) -> some View {
         Text(text).font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.onLight.color)
             .padding(.horizontal, 3).frame(height: 13)
-            .background((text == "S" ? Palette.solo : Palette.tag).color)
+            .background(color.color)
             .clipShape(RoundedRectangle(cornerRadius: 2))
             .help(help).accessibilityLabel(help)
     }
@@ -170,7 +168,7 @@ private struct MixEditor: View {
     var body: some View {
         let choice = setup.choice(ofMix: mix)
         VStack(alignment: .leading, spacing: 8) {
-            NameField(name: setup.mixes[mix].name, placeholder: setup.title(ofMix: mix), label: "Mix name") { new in
+            NameField(name: setup.mixes[mix].name, placeholder: setup.title(ofMix: mix), label: "Mix name", wantsFocus: .constant(false)) { new in
                 state.edit { $0.mixes[mix].name = new }
             }
             ColorChoice(selected: setup.colorIndex(ofMix: mix)) { new in state.edit { $0.mixes[mix].color = new } }
@@ -192,11 +190,8 @@ private struct MixEditor: View {
                 Text("Copy this mix to").foregroundStyle(Palette.secondaryText.color)
                 LazyVGrid(columns: [GridItem(spacing: 4), GridItem()], spacing: 4) {
                     ForEach(others, id: \.self) { other in
-                        Button(setup.title(ofMix: other)) {
-                            state.edit { $0.copyMix(from: mix, to: other) }
-                            state.selectedMix = other
-                        }
-                        .buttonStyle(BarButtonStyle(fillsWidth: true))
+                        Button(setup.title(ofMix: other)) { state.edit { $0.copyMix(from: mix, to: other) } }
+                            .buttonStyle(BarButtonStyle(fillsWidth: true))
                     }
                 }
             }

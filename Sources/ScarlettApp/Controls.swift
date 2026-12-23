@@ -5,52 +5,19 @@ import SwiftUI
 
 // MARK: - Pill
 
-/// Pill sizes, one per context so buttons of a kind match.
 enum PillSize {
-    /// Preset rows and the save field.
-    case row
-    /// Mixer toolbar.
     case toolbar
-    /// Centred cards (connection, first launch).
-    case card
 
-    var iconFont: Font {
-        .system(size: self == .card ? 11 : 10, weight: .semibold)
-    }
-    var titleFont: Font {
-        .system(size: self == .card ? 12 : 11, weight: .semibold)
-    }
-    var horizontalPadding: CGFloat {
-        switch self {
-        case .row:     return 12
-        case .toolbar: return 10
-        case .card:    return 14
-        }
-    }
-    var verticalPadding: CGFloat {
-        switch self {
-        case .row:     return 5
-        case .toolbar: return 6
-        case .card:    return 7
-        }
-    }
-    var cornerRadius: CGFloat {
-        switch self {
-        case .row:     return 3
-        case .toolbar: return 4
-        case .card:    return 5
-        }
-    }
+    var iconFont: Font { .system(size: 10, weight: .semibold) }
+    var titleFont: Font { .system(size: 11, weight: .semibold) }
+    var cornerRadius: CGFloat { 4 }
 }
 
 extension View {
     /// Padding, fill and rounded clip of a pill.  For pills whose content
     /// isn't just icon + title (e.g. the master mute's crossfading icon).
-    func pillChrome(_ size: PillSize, fill: Color, foreground: Color,
-                    fillsWidth: Bool = false) -> some View {
-        padding(.horizontal, size.horizontalPadding)
-            .padding(.vertical, size.verticalPadding)
-            .frame(maxWidth: fillsWidth ? .infinity : nil)
+    func pillChrome(_ size: PillSize, fill: Color, foreground: Color) -> some View {
+        padding(.horizontal, 10).padding(.vertical, 6)
             .background(fill)
             .foregroundStyle(foreground)
             .clipShape(RoundedRectangle(cornerRadius: size.cornerRadius))
@@ -62,14 +29,9 @@ extension View {
 struct Pill: View {
     var icon: String? = nil
     let title: String
-    /// Extra symbol after the title (the chevron on a menu pill).
-    var trailingIcon: String? = nil
     var fill: Color = Theme.panelRaised
     var foreground: Color = Theme.textSecondary
     var size: PillSize = .toolbar
-    /// Stretch to the proposed width — set when stacking pills of
-    /// different lengths so they share the widest one's width.
-    var fillsWidth = false
 
     var body: some View {
         HStack(spacing: 5) {
@@ -77,11 +39,8 @@ struct Pill: View {
                 Image(systemName: icon).font(size.iconFont)
             }
             Text(title).font(size.titleFont).lineLimit(1)
-            if let trailingIcon {
-                Image(systemName: trailingIcon).font(.system(size: 8, weight: .semibold))
-            }
         }
-        .pillChrome(size, fill: fill, foreground: foreground, fillsWidth: fillsWidth)
+        .pillChrome(size, fill: fill, foreground: foreground)
     }
 }
 
@@ -211,8 +170,7 @@ struct ThemedMenuPicker<T: Hashable & Identifiable>: View {
 
 // MARK: - Mute all
 
-/// Toggles the master mute — in the mixer's toolbar and the menu bar
-/// panel.  The label morphs between "Mute all" and "Master muted".  The
+/// Toggles the master mute — in the menu bar panel.  The label morphs between "Mute all" and "Master muted".  The
 /// toggle runs inside `withAnimation` so the surrounding row re-lays out in
 /// step (width grows, neighbours slide); the icon rides the leading edge
 /// and crossfades in place, and the two labels are separate views that

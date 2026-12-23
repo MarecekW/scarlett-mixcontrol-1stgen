@@ -1,29 +1,35 @@
 import ScarlettCore
 
 /// Which strips are on show.  Hiding one never changes how it sounds.
+/// Kept for each channel, and a linked pair is on show, or pinned, if either
+/// side is: links also change with undo and presets.
 extension MixerState {
     /// As chosen; otherwise analog inputs and playback.
     func isShown(_ channel: Int) -> Bool {
         guard let setup else { return false }
-        return shownChannels[setup.strip(of: channel)]
-            ?? setup.sources(ofStrip: channel).contains { $0.isPlayback || $0.analogInput != nil }
+        return setup.channels(ofStrip: channel).contains {
+            let source = setup.channels[$0].source
+            return shownChannels[$0] ?? (source.isPlayback || source.analogInput != nil)
+        }
     }
 
-    /// For a setup from before channels could be hidden: every channel that's
-    /// in use stays in view.
+    /// For a setup that didn't start here, but in an older version or on the
+    /// interface: every channel in use is in view, so nothing sounds unseen.
     func showUsedChannels() {
         guard let setup else { return }
         setShown(true, channels: setup.strips.filter { setup.sources(ofStrip: $0).contains { $0 != .off } })
     }
 
-    func isPinned(_ channel: Int) -> Bool { pinnedChannels.contains(setup?.strip(of: channel) ?? channel) }
+    func isPinned(_ channel: Int) -> Bool { !pinnedChannels.isDisjoint(with: sides(of: [channel])) }
+
+    private func sides(of strips: [Int]) -> [Int] { strips.flatMap { setup?.channels(ofStrip: $0) ?? [$0] } }
 
     /// Strips on show, in the order they're drawn: pinned ones first.
     var pinnedStrips: [Int] { (setup?.strips ?? []).filter { isShown($0) && isPinned($0) } }
     var otherStrips: [Int] { (setup?.strips ?? []).filter { isShown($0) && !isPinned($0) } }
 
     func setShown(_ isShown: Bool, channels: [Int]) {
-        for channel in channels { shownChannels[channel] = isShown }
+        for channel in sides(of: channels) { shownChannels[channel] = isShown }
         if !isShown { selection.subtract(channels) }
         store.save(shownChannels: shownChannels, for: profile)
     }
@@ -31,9 +37,9 @@ extension MixerState {
     func togglePin(channel: Int) {
         let channels = targets(of: channel)
         if isPinned(channel) {
-            pinnedChannels.subtract(channels)
+            pinnedChannels.subtract(sides(of: channels))
         } else {
-            pinnedChannels.formUnion(channels)
+            pinnedChannels.formUnion(sides(of: channels))
             setShown(true, channels: channels)
         }
         store.save(pinnedChannels: pinnedChannels, for: profile)

@@ -8,12 +8,14 @@ struct NameField: View {
     let placeholder: String
     let label: String
     var limit = 24
-    var startsFocused = false
-    /// A new value puts the cursor in the field.
-    var focusRequests = 0
+    /// Set to put the cursor in the field; it's cleared then.
+    @Binding var wantsFocus: Bool
+    var accepts: (String) -> Bool = { _ in true }
     let rename: (String) -> Void
-    /// Also called when the name stays as it was.
+    /// The cursor left the field, whether the name changed or not.
     var finished: () -> Void = {}
+    /// It left with Enter or Esc, so nothing else has the keyboard now.
+    var releasedKeyboard: () -> Void = {}
 
     @State private var text = ""
     @FocusState private var isFocused: Bool
@@ -22,30 +24,44 @@ struct NameField: View {
         TextField(placeholder, text: $text)
             .textFieldStyle(.roundedBorder)
             .focused($isFocused)
-            .onAppear {
-                text = name
-                // Not before the field is in the window.
-                if startsFocused { Task { isFocused = true } }
-            }
+            .onAppear { text = name }
             .onChange(of: name) { text = name }
-            .onChange(of: focusRequests) { isFocused = true }
-            .onSubmit { commit() }
+            .onChange(of: wantsFocus, initial: true) {
+                guard wantsFocus else { return }
+                // Not before the field is in the window.
+                Task {
+                    isFocused = true
+                    wantsFocus = false
+                }
+            }
+            .onSubmit { if newName.map(accepts) ?? true { leave() } }
             .onExitCommand {
                 text = name
-                isFocused = false
+                leave()
             }
-            .onChange(of: isFocused) { if !isFocused { commit() } }
+            .onChange(of: isFocused) {
+                guard !isFocused else { return }
+                save()
+                finished()
+            }
             .onDisappear { save() }
             .accessibilityLabel(label)
     }
 
-    private func commit() {
-        save()
-        finished()
+    /// What was typed, if it's a change.  A name that was only looked at
+    /// stays as it is, even if it's longer than what can be typed.
+    private var newName: String? {
+        guard text != name else { return nil }
+        let new = String(text.trimmingCharacters(in: .whitespaces).prefix(limit))
+        return new == name ? nil : new
+    }
+
+    private func leave() {
+        isFocused = false
+        releasedKeyboard()
     }
 
     private func save() {
-        let new = String(text.trimmingCharacters(in: .whitespaces).prefix(limit))
-        if new != name { rename(new) }
+        if let newName, accepts(newName) { rename(newName) } else { text = name }
     }
 }

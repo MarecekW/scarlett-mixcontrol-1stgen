@@ -236,7 +236,7 @@ final class EditingTests: XCTestCase {
         let state = connected().state
         state.edit { ($0.outputs[2], $0.outputs[3]) = (.m1, .m2); ($0.outputs[4], $0.outputs[5]) = (.m3, .m4) }
         state.userSetCaptureRoute(channel: 6, to: .m2)
-        XCTAssertEqual(state.listeners(toMixPair: 0, except: state.physicalOutputGroups[0]), ["Phones 1", "USB 7"])
+        XCTAssertEqual(state.listeners(toMix: 0, except: state.physicalOutputGroups[0]), ["Phones 1", "USB 7"])
     }
 
     // MARK: - Channel list
@@ -254,7 +254,7 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual(rig.state.otherStrips, [1, 2, 3, 4, 5, 6, 7, 16])
     }
 
-    func testChannelsInUseBeforeTheUpdateStayInView() {
+    func testAllChannelsInUseOnTheInterfaceAreShown() {
         let rig = TestRig(.scarlett18i6, reads: .real)
         rig.usb.preset(MixerSetup.standard(for: .scarlett18i6).image(for: .scarlett18i6))
         rig.connect()
@@ -265,6 +265,35 @@ final class EditingTests: XCTestCase {
         let state = connected().state
         state.setStripSource(.off, channel: 3)
         XCTAssertTrue(state.isShown(3))
+    }
+
+    func testLinkedPairsAreShownAndPinnedTogether() {
+        let state = connected().state
+        state.setShown(false, channels: [0])
+        state.togglePin(channel: 1)
+        state.toggleLink(channel: 1)
+        XCTAssertTrue(state.isShown(0))   // the other side was
+        XCTAssertEqual(state.pinnedStrips, [0])
+        state.toggleLink(channel: 0)
+        XCTAssertEqual(state.pinnedStrips, [1])
+
+        state.toggleLink(channel: 0)
+        state.togglePin(channel: 0)
+        state.toggleLink(channel: 0)
+        XCTAssertEqual(state.pinnedStrips, [])
+        state.toggleLink(channel: 0)
+        state.setShown(false, channels: [0])
+        state.toggleLink(channel: 0)
+        XCTAssertFalse(state.isShown(0) || state.isShown(1))
+    }
+
+    func testASplitMixKnowsWhereItsPlayed() {
+        let state = connected().state
+        state.setRoute(.stereoMix(1), ofPair: state.physicalOutputGroups[1])
+        state.edit { $0.splitMix(pair: 1) }
+        XCTAssertEqual(state.listeners(toMix: 2), ["Phones 1"])
+        XCTAssertEqual(state.listeners(toMix: 3), ["Phones 1"])
+        XCTAssertEqual(state.listeners(toMix: 6), [])
     }
 
     func testHidingKeepsTheSoundAndMarksAHiddenSolo() {

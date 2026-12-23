@@ -1,4 +1,5 @@
 import SwiftUI
+import ScarlettCore
 
 /// An sRGB colour that can be mixed, as `Color` can't on macOS 14.
 struct RGB: Equatable {
@@ -92,5 +93,24 @@ enum Palette {
     /// nil for no colour, and for an index from a later version.
     static func choice(_ index: Int?) -> RGB? {
         index.flatMap { $0 > 0 && choices.indices.contains($0) ? choices[$0] : nil }
+    }
+}
+
+extension MixerSetup {
+    /// As chosen, or else one for each pair, so mixes can be told apart.
+    func colorIndex(ofMix bus: Int) -> Int {
+        let chosen = mixes[mix(of: bus)].color
+        return chosen.flatMap { Palette.choices.indices.contains($0) ? $0 : nil } ?? [7, 4, 9, 11][bus / 2 % 4]
+    }
+
+    func color(ofMix bus: Int) -> RGB { Palette.choices[colorIndex(ofMix: bus)] }
+
+    /// The colour of the mix; nil for anything else.
+    func color(of choice: RouteChoice) -> RGB? {
+        switch choice {
+        case .stereoMix(let pair): return color(ofMix: pair * 2)
+        case .monoMix(let bus):    return color(ofMix: bus)
+        default:                   return nil
+        }
     }
 }

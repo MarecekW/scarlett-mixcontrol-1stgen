@@ -7,8 +7,7 @@ struct MixerPage: View {
     let state: MixerState
     let setup: MixerSetup
     @AppStorage("scarlett.window.showsChannelList.v1") private var showsList = true
-    /// Changes to put the cursor in the list's name field.
-    @State private var renameRequests = 0
+    @State private var channelToRename: Int?
     @FocusState private var isFocused: Bool
 
     private var mix: Int { setup.mix(of: state.selectedMix) }
@@ -16,7 +15,7 @@ struct MixerPage: View {
     var body: some View {
         HStack(spacing: 0) {
             if showsList {
-                ChannelList(state: state, setup: setup, mix: mix, renameRequests: renameRequests)
+                ChannelList(state: state, setup: setup, mix: mix, channelToRename: $channelToRename) { isFocused = true }
             }
             VStack(spacing: 0) {
                 MixTabs(state: state, setup: setup, mix: mix, showsList: $showsList)
@@ -40,13 +39,18 @@ struct MixerPage: View {
         return .handled
     }
 
+    /// Several have no name to edit, only a colour.
+    private func rename(_ channel: Int) {
+        if state.selection == [channel] { channelToRename = channel }
+    }
+
     // MARK: - Strips
 
     private var desk: some View {
-        let pinned = state.pinnedStrips, others = state.otherStrips, outputs = state.visibleOutputGroups
+        let pinned = state.pinnedStrips, others = state.otherStrips
         return GeometryReader { geometry in
             let widths = DeskWidths(available: geometry.size.width - 16, pinned: pinned.count, channels: others.count,
-                                    outputs: outputs.count)
+                                    outputs: state.visibleOutputGroups.count)
             HStack(spacing: DeskWidths.gap) {
                 HStack(spacing: DeskWidths.gap) {
                     if !pinned.isEmpty {
@@ -60,13 +64,7 @@ struct MixerPage: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                StripArea(width: widths.outputs) {
-                    Text("Outputs")
-                    Spacer(minLength: 0)
-                    outputsMenu
-                } strips: {
-                    ForEach(outputs, id: \.label) { OutputStripView(state: state, setup: setup, pair: $0) }
-                }
+                OutputArea(state: state, setup: setup, width: widths.outputs)
             }
             .padding(8)
         }
@@ -77,11 +75,30 @@ struct MixerPage: View {
     private func channels(_ strips: [Int], visible: [Int]) -> some View {
         ForEach(strips, id: \.self) {
             ChannelStripView(state: state, setup: setup, channel: $0, mix: mix, visible: visible,
-                             editInList: showsList ? { renameRequests += 1 } : nil)
+                             editInList: showsList ? { rename($0) } : nil)
         }
     }
+}
 
-    private var outputsMenu: some View {
+/// The outputs on show, and which ones those are.
+@MainActor
+struct OutputArea: View {
+    let state: MixerState
+    let setup: MixerSetup
+    let width: CGFloat
+
+    var body: some View {
+        StripArea(width: width) {
+            Text("Outputs")
+            Spacer(minLength: 0)
+            menu
+        } strips: {
+            ForEach(state.visibleOutputGroups, id: \.label) { OutputStripView(state: state, setup: setup, pair: $0) }
+        }
+        .foregroundStyle(Palette.secondaryText.color)
+    }
+
+    private var menu: some View {
         Menu {
             ForEach(state.physicalOutputGroups, id: \.label) { group in
                 Toggle(group.label, isOn: Binding { state.visiblePairLabels.contains(group.label) } set: { _ in

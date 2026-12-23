@@ -9,8 +9,9 @@ struct ChannelEditor: View {
     let setup: MixerSetup
     let channel: Int
     let mix: Int
-    var startsFocused = false
-    var renameRequests = 0
+    /// Set to put the cursor in the name.
+    @Binding var wantsName: Bool
+    var releasedKeyboard: () -> Void = {}
 
     var body: some View {
         let targets = state.targets(of: channel)
@@ -19,16 +20,16 @@ struct ChannelEditor: View {
                 Text("\(targets.count) channels, moving together").fontWeight(.semibold)
             } else {
                 NameField(name: setup.channels[channel].name, placeholder: setup.title(ofChannel: channel),
-                          label: "Channel name", startsFocused: startsFocused, focusRequests: renameRequests) { new in
+                          label: "Channel name", wantsFocus: $wantsName, rename: { new in
                     state.edit { $0.channels[channel].name = new }
-                }
-                    .id(channel)
+                }, releasedKeyboard: releasedKeyboard)
+                .id(channel)
             }
             ColorChoice(selected: targets.count > 1 ? nil : setup.channels[channel].color ?? 0) {
                 state.setColor($0 == 0 ? nil : $0, channel: channel)
             }
             if targets.count == 1 {
-                if setup.isLinked(channel) {
+                if setup.isLinked(channel), setup.isStereoMix(mix) {
                     HStack {
                         Text("Width")
                         SmallSlider.width(Binding(get: { state.setup?[channel, mix].width ?? 1 }, set: setWidth),
@@ -47,7 +48,7 @@ struct ChannelEditor: View {
         .font(.system(size: 12))
         .foregroundStyle(Palette.text.color)
         .padding(9)
-        .frame(width: 208)
+        .frame(width: ChannelList.width)
     }
 
     private func setWidth(_ width: Double) {
@@ -55,7 +56,7 @@ struct ChannelEditor: View {
     }
 }
 
-/// The colours to choose from; index 0 is none.
+/// The colours to choose from; index 0 is grey, which channels have at first.
 struct ColorChoice: View {
     let selected: Int?
     let choose: (Int) -> Void
@@ -68,7 +69,7 @@ struct ColorChoice: View {
                         .overlay { if index == selected { RoundedRectangle(cornerRadius: 2).strokeBorder(.white, lineWidth: 2) } }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(index == 0 ? "No colour" : "Colour \(index)")
+                .accessibilityLabel(index == 0 ? "Grey" : "Colour \(index)")
                 .accessibilityAddTraits(index == selected ? .isSelected : [])
             }
         }

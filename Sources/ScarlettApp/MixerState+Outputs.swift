@@ -146,11 +146,13 @@ extension MixerState {
         setup?.outputs[output].map { reading.level(for: $0, profile: profile) } ?? -.infinity
     }
 
-    /// Everything that plays or records a stereo mix, except one output pair.
-    func listeners(toMixPair mixPair: Int, except pair: OutputPair) -> [String] {
-        func plays(_ source: MixBus?) -> Bool { source?.matrixIndex.map { $0 / 2 } == mixPair }
+    /// Everything that plays or records a mix on any side, except one output
+    /// pair.
+    func listeners(toMix mix: Int, except pair: OutputPair? = nil) -> [String] {
+        guard let setup else { return [] }
+        func plays(_ source: MixBus?) -> Bool { source?.matrixIndex.map(setup.mix) == setup.mix(of: mix) }
         let outputs = physicalOutputGroups.filter { group in
-            group.label != pair.label && group.outputs.contains { plays(setup?.outputs[$0.wValue]) }
+            group.label != pair?.label && group.outputs.contains { plays(setup.outputs[$0.wValue]) }
         }
         return outputs.map(\.label) + usbInputs.filter { plays($0.value) }.keys.sorted().map { "USB \($0 + 1)" }
     }

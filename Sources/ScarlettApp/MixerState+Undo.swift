@@ -33,7 +33,6 @@ extension MixerState {
     func clearUndo() { history.clear(undoable) }
 
     var canUndo: Bool { !history.undoSteps.isEmpty }
-    var canRedo: Bool { !history.redoSteps.isEmpty }
 
     func undo() {
         guard let step = history.undo() else { return }

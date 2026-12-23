@@ -101,6 +101,10 @@ public struct MixerSetup: Codable, Equatable, Sendable {
 
     /// The channel that holds this channel's settings.
     public func strip(of channel: Int) -> Int { isLinked(channel) ? Self.leftOfPair(channel) : channel }
+    /// One channel, or both of a linked pair.
+    public func channels(ofStrip channel: Int) -> [Int] {
+        isLinked(channel) ? [strip(of: channel), strip(of: channel) + 1] : [channel]
+    }
     /// The bus that holds this bus's settings.
     public func mix(of bus: Int) -> Int { isStereoMix(bus) ? Self.leftOfPair(bus) : bus }
 
@@ -299,8 +303,7 @@ public struct MixerSetup: Codable, Equatable, Sendable {
 
     /// One source, or both of a linked pair.
     public func sources(ofStrip channel: Int) -> [SignalSource] {
-        let left = strip(of: channel)
-        return isLinked(channel) ? [channels[left].source, channels[left + 1].source] : [channels[left].source]
+        channels(ofStrip: channel).map { channels[$0].source }
     }
 
     // MARK: - Titles

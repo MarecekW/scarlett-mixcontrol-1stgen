@@ -64,10 +64,11 @@ extension MixerState {
 
     // MARK: - Names
 
-    /// True when another preset of the same model has this name.
-    func presetNameTaken(_ name: String, excluding preset: ScarlettPreset) -> Bool {
-        presetIndex(named: ScarlettPreset.normalizedName(name), productID: preset.setup.productID,
-                    excluding: preset.id) != nil
+    /// True when a preset of the same model, or another one than this, has
+    /// this name.
+    func presetNameTaken(_ name: String, excluding preset: ScarlettPreset? = nil) -> Bool {
+        presetIndex(named: ScarlettPreset.normalizedName(name), productID: preset?.setup.productID ?? profile.productID,
+                    excluding: preset?.id) != nil
     }
 
     /// False, changing nothing, if the name is empty or taken.

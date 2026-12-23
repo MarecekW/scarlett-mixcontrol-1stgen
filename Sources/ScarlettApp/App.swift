@@ -129,6 +129,7 @@ private func undo(_ textAction: Selector, _ mixerAction: () -> Void) {
 // Also in the presets menu: with the Dock icon hidden there's no File menu.
 @MainActor
 func exportSnapshot(state: MixerState) {
+    NSApp.keyWindow?.makeFirstResponder(nil)   // a name still being typed belongs to this setup
     let panel = NSSavePanel()
     // No `allowedContentTypes`: NSSavePanel would otherwise auto-append
     // the canonical extension of the chosen UTType (e.g. ".json"), which
@@ -149,6 +150,7 @@ func exportSnapshot(state: MixerState) {
 
 @MainActor
 func importSnapshot(state: MixerState) {
+    NSApp.keyWindow?.makeFirstResponder(nil)   // a name still being typed belongs to this setup
     let panel = NSOpenPanel()
     // No content-type filter — the user might have a `.scmx`, an older
     // `.8i6`, or a `.json` file (all valid; contents are checked at decode time).

@@ -8,7 +8,9 @@ struct ChannelList: View {
     let state: MixerState
     let setup: MixerSetup
     let mix: Int
-    let renameRequests: Int
+    /// The channel to put the cursor in the name of.
+    @Binding var channelToRename: Int?
+    let releasedKeyboard: () -> Void
 
     static let width: CGFloat = 208
 
@@ -23,7 +25,11 @@ struct ChannelList: View {
                 }
             }
             if let channel = state.selection.min() {
-                ChannelEditor(state: state, setup: setup, channel: channel, mix: mix, renameRequests: renameRequests)
+                ChannelEditor(state: state, setup: setup, channel: channel, mix: mix, wantsName: Binding {
+                    channelToRename == channel
+                } set: { _ in
+                    channelToRename = nil
+                }, releasedKeyboard: releasedKeyboard)
                     .background(Palette.groupHeading.color)
                     .overlay(alignment: .top) { Rectangle().fill(Palette.line.color).frame(height: 1) }
             }
@@ -54,7 +60,7 @@ struct ChannelList: View {
         let isSelected = state.selection.contains(channel)
         return HStack(spacing: 0) {
             Rectangle().fill((Palette.choice(setup.channels[channel].color) ?? Palette.choices[0]).color).frame(width: 4)
-            Button { state.clicked(channel, in: setup.strips) } label: {
+            Button { state.clicked(channel, in: state.stripGroups.flatMap(\.strips)) } label: {
                 Text(name).lineLimit(1).padding(.leading, 7)
                     .foregroundStyle((isShown ? Palette.text : Palette.inactive).color)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

@@ -142,6 +142,7 @@ extension MixerState {
             setup = updated
         } else {
             setup = MixerSetup(reading: reading, profile: profile)
+            showUsedChannels()
             showFirstLaunchPrompt = false
         }
         sendSetup()   // only what couldn't be taken as it was

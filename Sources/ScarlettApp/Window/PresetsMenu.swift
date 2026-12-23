@@ -10,9 +10,7 @@ struct PresetsMenu: View {
     @State private var problem: String?
 
     private var name: String { ScarlettPreset.normalizedName(newName) }
-    private var isReplacing: Bool {
-        state.presets.contains { $0.name == name && $0.setup.productID == state.profile.productID }
-    }
+    private var canSave: Bool { state.setup != nil && !name.isEmpty }
     /// The loaded preset, if it's a saved one with changes since.
     private var changed: ScarlettPreset? {
         guard state.loadedPresetModified else { return nil }
@@ -29,7 +27,7 @@ struct PresetsMenu: View {
                     } label: {
                         PresetLabel(title: MixerState.standardSetupName, detail: "Built in")
                     }
-                    .buttonStyle(PresetButtonStyle(isLoaded: state.loadedPreset?.source == .factoryDefault))
+                    .buttonStyle(BarButtonStyle(kind: state.loadedPreset?.source == .factoryDefault ? .lit : .normal, fillsWidth: true))
                     ForEach(state.presets.sorted { $0.createdAt > $1.createdAt }) { preset in
                         PresetRow(state: state, preset: preset) { load(preset) }
                     }
@@ -49,13 +47,14 @@ struct PresetsMenu: View {
             Text("Save current settings as").foregroundStyle(Palette.secondaryText.color)
             HStack(spacing: 4) {
                 TextField("Preset name", text: $newName).textFieldStyle(.roundedBorder).onSubmit(save)
-                Button(isReplacing ? "Replace" : "Save", action: save).buttonStyle(BarButtonStyle()).disabled(name.isEmpty)
+                Button(state.presetNameTaken(name) ? "Replace" : "Save", action: save).buttonStyle(BarButtonStyle()).disabled(!canSave)
             }
             Text("Output levels aren't part of a preset.").font(.system(size: 11))
                 .foregroundStyle(Palette.secondaryText.color)
             Divider()
             HStack(spacing: 4) {
                 Button("Save to File…") { file(exportSnapshot) }.buttonStyle(BarButtonStyle(fillsWidth: true))
+                    .disabled(state.setup == nil)
                 Button("Open File…") { file(importSnapshot) }.buttonStyle(BarButtonStyle(fillsWidth: true))
             }
         }
@@ -75,7 +74,7 @@ struct PresetsMenu: View {
     }
 
     private func save() {
-        guard !name.isEmpty else { return }
+        guard canSave else { return }
         state.userSavePreset(name: name)
         close()
     }
@@ -101,23 +100,28 @@ private struct PresetRow: View {
         switch mode {
         case .normal:
             let isOtherModel = preset.setup.productID != state.profile.productID
+            let model = DeviceProfile.all.first { $0.productID == preset.setup.productID }?.modelName ?? preset.deviceName
             HStack(spacing: 4) {
                 Button(action: load) {
-                    PresetLabel(title: preset.name, detail: isOtherModel ? "For \(preset.deviceName)"
+                    PresetLabel(title: preset.name, detail: isOtherModel ? "For \(model)"
                                 : preset.createdAt.formatted(date: .abbreviated, time: .shortened))
                 }
-                .buttonStyle(PresetButtonStyle(isLoaded: state.loadedPreset?.source == .preset(preset.id)))
+                .buttonStyle(BarButtonStyle(kind: state.loadedPreset?.source == .preset(preset.id) ? .lit : .normal, fillsWidth: true))
                 .disabled(isOtherModel)
                 IconButton(symbol: "pencil", label: "Rename \(preset.name)") { mode = .renaming }
                 IconButton(symbol: "trash", label: "Delete \(preset.name)") { mode = .deleting }
             }
         case .renaming:
             VStack(alignment: .leading, spacing: 2) {
-                NameField(name: preset.name, placeholder: preset.name, label: "Preset name", limit: 60, startsFocused: true) { new in
+                NameField(name: preset.name, placeholder: preset.name, label: "Preset name", limit: 60,
+                          wantsFocus: .constant(true)) { new in
                     isNameTaken = state.presetNameTaken(new, excluding: preset)
-                    if !isNameTaken { state.userRenamePreset(preset, to: new) }
+                    return !isNameTaken
+                } rename: { new in
+                    state.userRenamePreset(preset, to: new)
                 } finished: {
-                    if !isNameTaken { mode = .normal }
+                    isNameTaken = false
+                    mode = .normal
                 }
                 if isNameTaken {
                     Text("Another preset has that name.").font(.system(size: 11)).foregroundStyle(Palette.dangerText.color)
@@ -144,13 +148,5 @@ private struct PresetLabel: View {
             Spacer(minLength: 0)
             Text(detail).font(.system(size: 10)).opacity(0.7).lineLimit(1).layoutPriority(1)
         }
-    }
-}
-
-private struct PresetButtonStyle: ButtonStyle {
-    let isLoaded: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        BarButtonStyle(kind: isLoaded ? .lit : .normal, fillsWidth: true).makeBody(configuration: configuration)
     }
 }

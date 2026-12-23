@@ -149,6 +149,7 @@ struct LevelField: View {
                         text = db > MixGain.floorDb ? String(format: "%.1f", db) : ""
                         isFocused = true
                     }
+                    .onDisappear { commit() }
             } else {
                 Button(LevelText.fader(db)) { isTyping = true }
                     .accessibilityValue(LevelText.fader(db) + " dB")
@@ -161,7 +162,7 @@ struct LevelField: View {
     }
 
     private func commit() {
-        guard isTyping else { return }   // Enter, and then the lost focus
+        guard isTyping else { return }   // Enter or Esc, and then the lost focus
         isTyping = false
         if let typed = LevelText.parse(text) { set(scale.clamped(typed)) }
     }

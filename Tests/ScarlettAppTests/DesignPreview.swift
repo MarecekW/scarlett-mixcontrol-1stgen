@@ -56,14 +56,16 @@ final class DesignPreview: XCTestCase {
                    to: folder.appendingPathComponent("window-18i20.png"))
         let new = TestRig(.scarlett18i8, reads: .zeroLevelsAndRouting)
         new.connect()
-        try render(MainWindow(state: new.state), size: CGSize(width: 900, height: 500), isPlain: true,
+        try render(MainWindow(state: new.state), size: CGSize(width: 900, height: 500),
                    to: folder.appendingPathComponent("window-first.png"))
         new.state.disconnect(.waiting)
         try render(MainWindow(state: new.state), size: CGSize(width: 900, height: 500), isPlain: true,
                    to: folder.appendingPathComponent("window-waiting.png"))
+        rig.state.presets = [ScarlettPreset(name: "Podcast", setup: setup),
+                             ScarlettPreset(name: "Studio", setup: .standard(for: .scarlett8i6))]
         try render(PresetsMenu(state: rig.state) {}.background(Palette.strip.color), size: CGSize(width: 270, height: 260),
                    to: folder.appendingPathComponent("presets.png"))
-        try render(ChannelEditor(state: rig.state, setup: setup, channel: 4, mix: 0).background(Palette.window.color),
+        try render(ChannelEditor(state: rig.state, setup: setup, channel: 4, mix: 0, wantsName: .constant(false)).background(Palette.window.color),
                    size: CGSize(width: 208, height: 180), to: folder.appendingPathComponent("editor.png"))
         rig.state.selection = [1]
         try render(strips, size: CGSize(width: CGFloat(setup.strips.count) * 73, height: 505),

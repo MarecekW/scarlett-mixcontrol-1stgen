@@ -13,7 +13,7 @@ struct ChannelStripView: View {
     let visible: [Int]
     /// Edit the name in the channel list; nil while that's closed.  With the
     /// list open, a click anywhere on the strip selects it.
-    var editInList: (() -> Void)?
+    var editInList: ((Int) -> Void)?
     @State private var isTyping = false
     @State private var isEditing = false
 
@@ -63,6 +63,7 @@ struct ChannelStripView: View {
             LevelField(db: send.level, isTyping: $isTyping, scale: .channel, label: name) {
                 state.resetLevel($0, channel: channel, mix: mix)
             }
+            .id(mix)   // what's being typed belongs to the mix it was started in
             SourcePeak(state: state, sources: sources)
         } plate: {
             Button(action: clickedName) {
@@ -73,7 +74,7 @@ struct ChannelStripView: View {
             .help("\(name). Click to select, double-click to edit.")
             .contextMenu { menus.name { edit() } }
             .popover(isPresented: $isEditing, arrowEdge: .top) {
-                ChannelEditor(state: state, setup: state.setup ?? setup, channel: channel, mix: mix, startsFocused: true)
+                ChannelEditor(state: state, setup: state.setup ?? setup, channel: channel, mix: mix, wantsName: .constant(true))
             }
         }
     }
@@ -90,7 +91,7 @@ struct ChannelStripView: View {
 
     private func edit() {
         if !state.selection.contains(channel) { state.selection = [channel] }
-        if let editInList { editInList() } else { isEditing = true }
+        if let editInList { editInList(channel) } else { isEditing = true }
     }
 }
 
