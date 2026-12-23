@@ -81,7 +81,7 @@ struct LevelBar: View {
                     .opacity(isSilent ? 0.3 : 1)
                 Text(LevelText.fader(db)).font(.system(size: 10.5).monospacedDigit())
                     .foregroundStyle((isSilent ? Palette.secondaryText : Palette.text).color)
-                    .padding(.trailing, 6).frame(maxWidth: .infinity, alignment: .trailing)
+                    .shadow(color: .black.opacity(0.6), radius: 1).padding(.leading, 6)
             }
             .modifier(Adjustable(db: $db, scale: scale, axis: .horizontal, length: width, label: label,
                                  reset: reset, editing: editing))

@@ -583,13 +583,6 @@ extension DeviceProfile {
             }
     }
 
-    /// Router pickers always include Off + every routable source + mix buses.
-    public var routerPickerSources: [SourceDescriptor] {
-        let off = sources.first(where: { $0.category == .off })
-            ?? SourceDescriptor(byte: 0xff, displayName: "Off", category: .off)
-        return [off] + sources.filter { $0.category != .off }
-    }
-
     /// Index into `PeakReading.inputs` for a hardware input source byte,
     /// or nil when the device does not expose a meter for that source.
     public func inputMeterIndex(forByte byte: UInt8) -> Int? {

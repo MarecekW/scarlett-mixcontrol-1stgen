@@ -38,14 +38,17 @@ final class QuickRoutingTests: XCTestCase {
         }
     }
 
-    func testTheChoiceASourceIsPartOf() {
+    func testJoiningSidesThatWereApart() {
         var setup = MixerSetup.standard(for: .scarlett18i8)
-        XCTAssertEqual(setup.choice(with: .m4), .stereoMix(1))
+        func joined(_ left: MixBus?, _ right: MixBus?) -> RouteChoice { setup.joined(.split(left: left, right: right)) }
+        XCTAssertEqual(joined(.m4, .analog1), .stereoMix(1))
+        XCTAssertEqual(joined(.daw2, .off), .sources(.init(left: .daw1, right: .daw2)))
+        // Never silence a side that plays, or decide about an unknown pair.
+        XCTAssertEqual(joined(nil, .m2), .stereoMix(0))
+        XCTAssertEqual(joined(.off, .m2), .stereoMix(0))
+        XCTAssertEqual(joined(nil, .off), .split(left: nil, right: .off))
         setup.splitMix(pair: 1)
-        XCTAssertEqual(setup.choice(with: .m4), .monoMix(3))
-        XCTAssertEqual(setup.choice(with: .daw2), .sources(.init(left: .daw1, right: .daw2)))
-        XCTAssertEqual(setup.choice(with: nil), .off)
-        XCTAssertEqual(setup.choice(with: .off), .off)
+        XCTAssertEqual(joined(.m4, .m1), .monoMix(3))
     }
 
     func testTheStripASourceComesInOn() {

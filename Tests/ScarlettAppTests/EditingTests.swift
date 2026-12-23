@@ -332,4 +332,23 @@ final class EditingTests: XCTestCase {
         XCTAssertTrue(rig.state.logText.contains("Something"))
         XCTAssertFalse(rig.state.logText.contains("A1B2C3"))
     }
+
+    func testTheCopiedLogNamesNoModelThatIsntThere() {
+        let rig = TestRig(.scarlett18i20, reads: .real)
+        XCTAssertTrue(rig.state.logText.hasPrefix("Not connected, Scarlett MixControl"))
+        XCTAssertFalse(rig.state.logText.contains("8i6"))
+        rig.connect()
+        XCTAssertTrue(rig.state.logText.hasPrefix("Scarlett 18i20, firmware"))
+    }
+
+    func testUnknownUSBInputsArentChangedOnes() {
+        let rig = TestRig(.scarlett8i6, reads: .zeroLevelsAndRouting)
+        rig.connect()
+        XCTAssertNil(rig.state.usbInputs[0])
+        XCTAssertFalse(rig.state.isUSBInputChanged(0))
+        rig.state.userSetCaptureRoute(channel: 0, to: .m1)
+        XCTAssertTrue(rig.state.isUSBInputChanged(0))
+        rig.state.resetUSBInputs()
+        XCTAssertFalse(rig.state.isUSBInputChanged(0))
+    }
 }

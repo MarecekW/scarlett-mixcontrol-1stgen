@@ -26,11 +26,12 @@ extension MixerSetup {
         }
     }
 
-    /// The stereo choice a source is part of, for a pair that had its sides
-    /// apart.
-    public func choice(with source: MixBus?) -> RouteChoice {
-        guard let source else { return .off }
-        if let bus = source.matrixIndex { return choice(ofMix: bus) }
+    /// One stereo choice for a pair that had its sides apart: what the first
+    /// side that plays something is part of.
+    public func joined(_ choice: RouteChoice) -> RouteChoice {
+        guard let source = [choice.sides.left, choice.sides.right].compactMap({ $0 }).first(where: { $0 != .off })
+        else { return choice }
+        if let bus = source.matrixIndex { return self.choice(ofMix: bus) }
         return SignalSource.stereoPairs(in: SignalSource.allCases)
             .first { $0.left.bus == source || $0.right.bus == source }.map(RouteChoice.sources) ?? .off
     }

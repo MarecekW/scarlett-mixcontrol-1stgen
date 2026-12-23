@@ -24,7 +24,7 @@ struct RoutingPage: View {
                 quickButton("Each mix to its own output", .eachMix,
                             "Monitor plays the first mix, the next pair the second. Outputs without a mix are turned off.")
                 quickButton("Main mix everywhere", .mainMix, "Every output plays \(setup.title(ofMix: 0))")
-                quickButton("DAW direct", .playback, "Past the mixer: outputs 1+2 play DAW 1+2, 3+4 play DAW 3+4")
+                quickButton("DAW direct", .playback, "Outputs 1+2 play DAW 1+2, 3+4 play DAW 3+4, at full level past the mix faders")
             }
             VStack(spacing: 1) {
                 ForEach(state.physicalOutputGroups, id: \.label) { OutputRow(state: state, setup: setup, pair: $0) }
@@ -37,8 +37,8 @@ struct RoutingPage: View {
         let changed = inputs.filter(state.isUSBInputChanged).count
         return VStack(spacing: 7) {
             heading("USB inputs", "What your DAW records on each input") {
-                if changed > 0 {
-                    Text("\(changed) changed").foregroundStyle(Palette.solo.color)
+                if changed > 0 { Text("\(changed) changed").foregroundStyle(Palette.solo.color) }
+                if changed > 0 || inputs.contains(where: { state.usbInputs[$0] == nil }) {
                     Button("Reset") { state.resetUSBInputs() }.buttonStyle(BarButtonStyle())
                         .help("Back to what the interface has at first")
                 }
@@ -115,7 +115,7 @@ private struct OutputRow: View {
                 .frame(height: 21)
             }
             Button("Split L/R") {
-                if choice.isSplit { state.setRoute(setup.choice(with: choice.sides.left), ofPair: pair) }
+                if choice.isSplit { state.setRoute(setup.joined(choice), ofPair: pair) }
                 showsSides = !isSplit
             }
             .buttonStyle(BarButtonStyle(kind: isSplit ? .lit : .normal))

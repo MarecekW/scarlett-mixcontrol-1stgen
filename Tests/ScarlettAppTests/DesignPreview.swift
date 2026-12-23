@@ -40,6 +40,8 @@ final class DesignPreview: XCTestCase {
             try render(MainWindow(state: rig.state), size: CGSize(width: 1180, height: 540),
                        to: folder.appendingPathComponent("window-\(page).png"))
         }
+        AppController.shared.page = .device
+        try render(MainWindow(state: rig.state), size: CGSize(width: 900, height: 420), to: folder.appendingPathComponent("window-device-small.png"))
         rig.state.pinnedChannels = [0, 1, 16]
         rig.state.selection = []
         try render(MenuBarPanel(state: rig.state), size: CGSize(width: 480, height: 350), to: folder.appendingPathComponent("panel.png"))

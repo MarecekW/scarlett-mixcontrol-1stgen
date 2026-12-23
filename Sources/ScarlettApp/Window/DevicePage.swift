@@ -9,18 +9,21 @@ struct DevicePage: View {
     let state: MixerState
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            column { IdentityCard(state: state); ClockCard(state: state); CompatibilityCard() }
-            column { ConnectionCard(state: state); StoredSettingsCard(state: state) }
-            EventLog(state: state)
+        GeometryReader { geometry in
+            let isWide = geometry.size.width > 1050
+            HStack(alignment: .top, spacing: 10) {
+                column(isWide) { IdentityCard(state: state); ClockCard(state: state); CompatibilityCard() }
+                column(isWide) { ConnectionCard(state: state); StoredSettingsCard(state: state) }
+                EventLog(state: state)
+            }
+            .padding(10)
         }
         .font(.system(size: 12))
-        .padding(10)
     }
 
-    private func column(@ViewBuilder _ cards: () -> some View) -> some View {
+    private func column(_ isWide: Bool, @ViewBuilder _ cards: () -> some View) -> some View {
         ScrollView { VStack(spacing: 10, content: cards) }
-            .frame(minWidth: 230, maxWidth: 290)
+            .frame(width: isWide ? 290 : 236)
     }
 }
 
@@ -62,14 +65,14 @@ private struct CardRow<Value: View>: View {
         }
         .lineLimit(1)
         .frame(minHeight: 26)
-        .accessibilityElement(children: .combine)
     }
 }
 
 extension CardRow where Value == AnyView {
     init(_ label: String, _ text: String, color: RGB = Palette.text) {
         self.init(label: label) {
-            AnyView(Text(text).foregroundStyle(color.color).textSelection(.enabled).help(text))
+            AnyView(Text(text).foregroundStyle(color.color).textSelection(.enabled).help(text)
+                .accessibilityLabel("\(label): \(text)"))
         }
     }
 }
@@ -81,8 +84,10 @@ private struct CardNote: View {
     var body: some View {
         Text(text).font(.system(size: 11)).foregroundStyle(Palette.secondaryText.color)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 9)
     }
+
+    /// Under the rows of a card.
+    var underRows: some View { padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 9) }
 }
 
 // MARK: - What it is
@@ -128,7 +133,7 @@ private struct ClockCard: View {
                     CardRow("Sync", "—")
                 }
             }
-            CardNote("Use the same sample rate in your DAW. Changing it interrupts audio.")
+            CardNote("Use the same sample rate in your DAW. Changing it interrupts audio.").underRows
         }
     }
 
@@ -153,6 +158,7 @@ private struct ClockCard: View {
 private struct StoredSettingsCard: View {
     let state: MixerState
     @State private var asksToSave = false
+    @State private var asksToLoad = false
     @State private var asksToReset = false
     @State private var isSaving = false
     /// Of the last action.
@@ -161,21 +167,17 @@ private struct StoredSettingsCard: View {
     var body: some View {
         Card { Text("Stored settings") } content: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Save the current mix in the interface to use it without a computer.")
-                    .font(.system(size: 11)).foregroundStyle(Palette.secondaryText.color)
-                    .fixedSize(horizontal: false, vertical: true)
+                CardNote("Save the current mix in the interface to use it without a computer.")
                 Button(isSaving ? "Saving…" : "Save to interface") { asksToSave = true }
                     .disabled(isSaving)
-                Button("Load from interface") {
-                    result = state.userLoadFromDevice() ? ("Reloaded", false) : ("Couldn't load. See the event log.", true)
-                }
+                Button("Load from interface") { state.setup == nil ? load() : (asksToLoad = true) }
                     .help("Read again what other software or a restart changed. The event log says what this model can report.")
                 Button("Send settings again") {
                     state.userSendAgain()
                     result = ("Sent", false)
                 }
                     .disabled(state.setup == nil)
-                    .help("If other software changed the interface")
+                    .help("Mixer, routing and USB inputs, if other software changed them")
                 Button("Reset routing and mixer") { asksToReset = true }
                     .buttonStyle(BarButtonStyle(kind: .danger, fillsWidth: true))
                 if let result {
@@ -193,21 +195,40 @@ private struct StoredSettingsCard: View {
             Text("The interface starts up with these settings from then on, instead of those stored in it now. "
                  + "Its memory wears a little with every save, so there's no need to save each change.\(warning)")
         }
+        .confirmationDialog("Load from the interface?", isPresented: $asksToLoad) {
+            Button("Load", action: load)
+        } message: {
+            Text("What other software or a restart changed is read again. If this model can report its mixer and "
+                 + "routing, they replace the ones here. You can't undo this.")
+        }
+        .onChange(of: state.setup) { result = nil }
+        .onChange(of: state.connection) { result = nil }
         .confirmationDialog("Reset routing and mixer?", isPresented: $asksToReset) {
             Button("Reset", role: .destructive) { state.userLoadStandardSetup() }
         } message: {
             Text("Channels, mixes, outputs and USB inputs go back to the standard setup, and their names are cleared. "
-                 + "Output volumes, input switches and the clock stay. You can undo this.")
+                 + "Output volumes, input switches and the clock stay. "
+                 + (state.setup == nil ? "The app can't read how the interface is set now, so you can't undo this."
+                                       : "You can undo this."))
         }
     }
 
     private var warning: String {
         var warnings: [String] = []
         if state.masterMuted { warnings.append("Every output is muted now, and is stored muted.") }
-        if state.dimEnabled || state.frontPanelDims {
+        else if state.frontPanelMutes { warnings.append("Monitor is muted on the front panel, and is stored silent.") }
+        else if state.outputMutes.values.contains(true) { warnings.append("Some outputs are muted now, and are stored muted.") }
+        if !state.monoMixPairs.isEmpty { warnings.append("Mono is on, and is stored too.") }
+        if !state.frontPanelMutes, state.dimEnabled || state.frontPanelDims {
             warnings.append("Dim is on, so Monitor is stored \(Int(MixerState.dimDb)) dB lower.")
         }
         return warnings.isEmpty ? "" : "\n\n" + warnings.joined(separator: " ")
+    }
+
+    private func load() {
+        let isLoaded = state.userLoadFromDevice()
+        // After the change of setup has cleared the last result.
+        Task { result = isLoaded ? ("Reloaded", false) : ("Couldn't load. See the event log.", true) }
     }
 
     private func save() {
@@ -237,7 +258,7 @@ private struct ConnectionCard: View {
                 CardRow("Mixer control", "This app (endpoint 0)")
                 CardRow("Last error", state.deviceEvents.first { $0.severity == .error }?.message ?? "None")
             }
-            CardNote("No Focusrite driver is needed. macOS handles audio and MIDI, and this app only controls the mixer.")
+            CardNote("No Focusrite driver is needed. macOS handles audio and MIDI, and this app only controls the mixer.").underRows
         }
     }
 }
@@ -262,7 +283,7 @@ private struct CompatibilityCard: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             CardNote("Green is confirmed on hardware. A yellow ring is beta and needs an owner to confirm it. "
-                     + "2nd, 3rd and 4th Gen Scarletts and Saffire interfaces work differently and aren't supported.")
+                     + "2nd, 3rd and 4th Gen Scarletts and Saffire interfaces work differently and aren't supported.").underRows
         }
     }
 }
@@ -336,7 +357,9 @@ extension MixerState {
     /// For a bug report, so without the serial number.
     var logText: String {
         let system = ProcessInfo.processInfo.operatingSystemVersionString
-        let header = "\(profile.modelName), firmware \(firmware.map(String.init) ?? "unknown"), "
+        let model = isConnected ? "\(profile.modelName), firmware \(firmware.map(String.init) ?? "unknown")"
+            : "\(notConnectedText)\(connection == .waiting ? "" : ", \(modelTitle)")"
+        let header = "\(model), "
             + "Scarlett MixControl \(AppInfo.displayVersion), macOS \(system)"
         return ([header] + deviceEvents.map { "\($0.time)  \($0.severity.title)  \($0.category)  \($0.message)" })
             .joined(separator: "\n")
