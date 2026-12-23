@@ -26,18 +26,20 @@ struct Fader: View {
     var body: some View {
         GeometryReader { geometry in
             let height = geometry.size.height, y = scale.y(db, height: height)
+            let travel = height - FaderInset.top - FaderInset.bottom
             ZStack(alignment: .top) {
                 Rectangle().fill(RGB(0x9da2a8).color).frame(height: 1)
                     .offset(y: scale.y(0, height: height))
-                Capsule().fill(Palette.well.color).frame(width: 3, height: height - 9).offset(y: 4)
+                // The slot the cap's middle runs in: as tall as the meter.
+                Capsule().fill(Palette.well.color).frame(width: 3, height: travel).offset(y: FaderInset.top)
                 Capsule().fill((isSilent ? RGB(grey: 117) : RGB(0xc4c8cc)).color)
-                    .frame(width: 3, height: max(0, height - 5 - y)).offset(y: y)
+                    .frame(width: 3, height: max(0, FaderInset.top + travel - y)).offset(y: y)
                 cap.offset(y: y - Self.capSize.height / 2)
             }
             .frame(width: geometry.size.width)
             .modifier(Adjustable(
                 position: Binding { scale.position(of: db) } set: { db = scale.db(at: $0) },
-                axis: .vertical, length: height - FaderInset.top - FaderInset.bottom,
+                axis: .vertical, length: travel,
                 label: label, valueText: LevelText.fader(db) + " dB",
                 step: { direction, isFine in db = scale.clamped(max(db, -90) + direction * (isFine ? 0.1 : 1)) },
                 reset: { db = 0 }, editing: editing))
