@@ -5,8 +5,12 @@
 #
 #   ./scripts/make-app.sh         (release build)
 #   ./scripts/make-app.sh --debug (debug build)
+#   ./scripts/make-app.sh --dev   (separate development app: own preferences,
+#                                  reads from the interface but never writes
+#                                  unless SCARLETT_ALLOW_WRITES=1 is set)
 #
 # Outputs:  build/Scarlett MixControl.app
+#           build/Scarlett MixControl Dev.app  (--dev)
 #
 # To launch from Finder: open "build/Scarlett MixControl.app"
 
@@ -16,15 +20,23 @@ CONFIG="release"
 if [[ "${1:-}" == "--debug" ]]; then
   CONFIG="debug"
 fi
+DEV_BUILD=false
+if [[ "${1:-}" == "--dev" ]]; then
+  DEV_BUILD=true
+fi
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_ROOT="$REPO_ROOT/build"
 APP_NAME="Scarlett MixControl"
+BUNDLE_ID="dev.marekkramar.ScarlettMixControl"
+if $DEV_BUILD; then
+  APP_NAME="$APP_NAME Dev"
+  BUNDLE_ID="$BUNDLE_ID.dev"
+fi
 APP_DIR="$BUILD_ROOT/$APP_NAME.app"
 CONTENTS="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS/MacOS"
 RESOURCES_DIR="$CONTENTS/Resources"
-BUNDLE_ID="dev.marekkramar.ScarlettMixControl"
 EXE_NAME="ScarlettMixControl"
 # Version shown in-app and in the bundle. CI passes the release tag via
 # APP_VERSION; local builds derive it from git ("0.2.0-6-ga258ff3-dirty", or
@@ -102,6 +114,7 @@ cat > "$CONTENTS/Info.plist" <<EOF
     <!-- Starts as a menu bar app; AppController switches to a regular app
          with a Dock icon when "Show in Dock" is on (the default). -->
     <key>LSUIElement</key>            <true/>
+    <key>ScarlettDevelopmentBuild</key><$DEV_BUILD/>
 </dict>
 </plist>
 EOF

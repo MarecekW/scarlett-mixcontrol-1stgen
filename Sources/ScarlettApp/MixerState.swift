@@ -108,6 +108,9 @@ final class MixerState {
         usbQueue.async(execute: work)
     }
 
+    /// Wait until every queued USB write has been sent.
+    nonisolated func waitForWrites() { usbQueue.sync {} }
+
     // MARK: - Meters
     var peaks: PeakReading = .empty
     /// Decayed peak-hold values per source. Updated on every poll: each value
@@ -286,7 +289,19 @@ final class MixerState {
         }
     }
 
-    init() {
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let openDevice: () throws -> ScarlettDevice
+
+    /// Tests pass `autoConnect: false`, their own preferences and a device
+    /// with a fake transport, then call `attemptConnect()` themselves.
+    init(autoConnect: Bool = true,
+         defaults: UserDefaults = .standard,
+         openDevice: @escaping () throws -> ScarlettDevice = {
+             try ScarlettDevice(writesAllowed: AppInfo.interfaceWritesAllowed)
+         }) {
+        self.defaults = defaults
+        self.openDevice = openDevice
+        guard autoConnect else { return }
         installCoreAudioListener()
         // Defer USB work so the window can appear before we sync-read the
         // matrix (100+ control transfers when a device is connected).
@@ -306,7 +321,7 @@ final class MixerState {
     func attemptConnect() {
         let wasConnected = isConnected
         do {
-            let dev = try ScarlettDevice()
+            let dev = try openDevice()
             guard dev.profile.isSupported else {
                 self.device = nil
                 if connection != .unsupported(dev.profile) {
@@ -334,6 +349,10 @@ final class MixerState {
             if !wasConnected {
                 logEvent(.info, "Connection",
                          "Connected to \(dev.profile.displayName) (firmware \(firmware)\(serial.map { ", serial \($0)" } ?? ""))")
+            }
+            if !wasConnected, !dev.writesAllowed {
+                logEvent(.warning, "Connection",
+                         "Development build: changes are not sent to the interface")
             }
             connection = .connected
         } catch ScarlettError.noSoftwareMixer(let name, _) {
@@ -607,7 +626,6 @@ final class MixerState {
     }
 
     private func loadPersistedState() {
-        let defaults = UserDefaults.standard
         let profile = self.profile
         ensureRouteSlots(for: profile)
 
@@ -740,7 +758,7 @@ final class MixerState {
         if applyDefaults {
             userResetRoutingAndMatrix()
         }
-        UserDefaults.standard.set(true, forKey: firstLaunchDoneKey(for: profile))
+        defaults.set(true, forKey: firstLaunchDoneKey(for: profile))
         showFirstLaunchPrompt = false
     }
 
@@ -752,7 +770,7 @@ final class MixerState {
         }
         let dict = Dictionary(uniqueKeysWithValues: pairs)
         if let data = try? JSONEncoder().encode(dict) {
-            UserDefaults.standard.set(data, forKey: routesKey(for: profile))
+            defaults.set(data, forKey: routesKey(for: profile))
         }
     }
 
@@ -764,16 +782,16 @@ final class MixerState {
         }
         let dict = Dictionary(uniqueKeysWithValues: pairs)
         if let data = try? JSONEncoder().encode(dict) {
-            UserDefaults.standard.set(data, forKey: captureRoutesKey(for: profile))
+            defaults.set(data, forKey: captureRoutesKey(for: profile))
         }
     }
 
     private func saveMonitorMono() {
-        UserDefaults.standard.set(monitorMono, forKey: monitorMonoKey(for: profile))
+        defaults.set(monitorMono, forKey: monitorMonoKey(for: profile))
     }
 
     private func saveSelectedBus() {
-        UserDefaults.standard.set(UInt8(selectedBus.matrixIndex ?? 0), forKey: busTabKey(for: profile))
+        defaults.set(UInt8(selectedBus.matrixIndex ?? 0), forKey: busTabKey(for: profile))
     }
 
     private func saveMatrix() {
@@ -787,13 +805,13 @@ final class MixerState {
             linkedLefts: Array(linkedPairs)
         )
         if let data = try? JSONEncoder().encode(m) {
-            UserDefaults.standard.set(data, forKey: matrixKey(for: profile))
+            defaults.set(data, forKey: matrixKey(for: profile))
         }
     }
 
     private func savePresets() {
         if let data = try? JSONEncoder().encode(presets) {
-            UserDefaults.standard.set(data, forKey: Self.presetsKey)
+            defaults.set(data, forKey: Self.presetsKey)
         }
     }
 
@@ -1085,7 +1103,7 @@ final class MixerState {
         } else {
             visiblePairLabels.insert(label)
         }
-        UserDefaults.standard.set(Array(visiblePairLabels),
+        defaults.set(Array(visiblePairLabels),
                                   forKey: visibleOutputsKey(for: profile))
     }
 
@@ -1096,7 +1114,7 @@ final class MixerState {
         } else {
             menuBarPairLabels.insert(label)
         }
-        UserDefaults.standard.set(Array(menuBarPairLabels),
+        defaults.set(Array(menuBarPairLabels),
                                   forKey: menuBarOutputsKey(for: profile))
     }
 
@@ -1657,9 +1675,9 @@ final class MixerState {
         loadedPreset = loaded
         let key = loadedPresetKey(for: profile)
         if let loaded, let data = try? JSONEncoder().encode(loaded) {
-            UserDefaults.standard.set(data, forKey: key)
+            defaults.set(data, forKey: key)
         } else {
-            UserDefaults.standard.removeObject(forKey: key)
+            defaults.removeObject(forKey: key)
         }
     }
 
