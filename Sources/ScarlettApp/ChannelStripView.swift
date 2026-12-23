@@ -60,6 +60,7 @@ struct ChannelStripView: View {
             .contextMenu { menus.solo }
             if !isCompact {
                 PairButton(pair: MixerSetup.pairNumber(of: channel), isOn: isLinked) { state.toggleLink(channel: channel) }
+                    .disabled(!setup.canLink(channel))
             }
         } level: {
             Fader(db: level, scale: .channel, label: name, isSilent: isSilent,
@@ -100,7 +101,7 @@ struct ChannelStripView: View {
     }
 
     private func edit() {
-        if !state.selection.contains(channel) { state.selection = [channel] }
+        if !state.selection.contains(channel) { state.select(only: channel) }
         if let editInList { editInList(channel) } else { isEditing = true }
     }
 }
@@ -151,6 +152,7 @@ struct ChannelMenus {
     func name(edit: (() -> Void)?) -> some View {
         if let edit { Button("Name and Colour…", action: edit) }
         Button(setup.isLinked(channel) ? "Unlink Stereo Pair" : "Link as Stereo Pair") { state.toggleLink(channel: channel) }
+            .disabled(!setup.canLink(channel))
         Button(state.isPinned(channel) ? "Unpin" : "Pin") { state.togglePin(channel: channel) }
         if edit != nil { Button("Hide") { state.setShown(false, channels: state.targets(of: channel)) } }
         Divider()
@@ -181,7 +183,7 @@ private struct ChannelSourceMenu: View {
     let channel: Int
 
     var body: some View {
-        let available = state.profile.matrixChannelSources.map { state.profile.signalSource(fromWireByte: $0.byte) }
+        let available = state.profile.mixerInputs
         let current = setup.channels[channel].source
         SourceMenu(title: setup.sourceTitle(ofChannel: channel), label: "Source of channel \(channel + 1)") {
             Picker("Source", selection: Binding { current } set: { new in
@@ -190,7 +192,7 @@ private struct ChannelSourceMenu: View {
                 if setup.isLinked(channel) {
                     ForEach(SignalSource.stereoPairs(in: available)) { Text($0.name).tag($0.left) }
                 } else {
-                    ForEach(available.filter { $0 != .off }) { Text($0.displayName).tag($0) }
+                    ForEach(available) { Text($0.displayName).tag($0) }
                 }
             }
             .pickerStyle(.inline).labelsHidden()

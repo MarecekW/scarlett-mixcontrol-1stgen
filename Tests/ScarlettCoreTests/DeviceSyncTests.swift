@@ -96,7 +96,7 @@ final class DeviceSyncTests: XCTestCase {
         usb.clearWrites()
         setup[0, 0].level = 0
         setup[1, 0].level = -40
-        setup.setSource(.adat1, channel: 0)
+        setup.setStripSource(.adat1, channel: 0)
         setup.outputs[0] = .daw1
         sync.set(setup.image(for: profile))
         sync.waitUntilSent()
@@ -248,7 +248,7 @@ final class DeviceSyncTests: XCTestCase {
         sync.setAndResend(setup.image(for: profile))
         sync.waitUntilSent()
         usb.fail { $0 == .init(index: 0x3200, value: 0x0600) }
-        setup.setSource(.analog1, channel: 9)
+        setup.setStripSource(.analog1, channel: 9)
         setup.outputs[0] = .daw1
         sync.set(setup.image(for: profile))
         waitFor { sync.lastSent[.output(0)] == [0, 0] }

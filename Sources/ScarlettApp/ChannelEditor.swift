@@ -22,6 +22,8 @@ struct ChannelEditor: View {
             } else {
                 NameField(name: setup.channels[channel].name, placeholder: setup.title(ofChannel: channel),
                           label: "Channel name", wantsFocus: $wantsName, rename: { new in
+                    // Also called when the field goes away with its channel.
+                    guard state.setup?.usedStrips.contains(channel) == true else { return }
                     state.edit { $0.channels[channel].name = new }
                 }, releasedKeyboard: releasedKeyboard)
                 .id(channel)
@@ -44,6 +46,7 @@ struct ChannelEditor: View {
                 Button(setup.isLinked(channel) ? "Unlink stereo pair"
                        : "Link \(MixerSetup.pairNumber(of: channel)) as stereo") { state.toggleLink(channel: channel) }
                     .buttonStyle(BarButtonStyle(fillsWidth: true))
+                    .disabled(!setup.canLink(channel))
             }
         }
         .font(.system(size: 12))

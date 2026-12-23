@@ -31,7 +31,7 @@ public struct MixerSetup: Codable, Equatable, Sendable {
     }
 
     public struct Channel: Codable, Equatable, Sendable {
-        /// Change it with `setSource`, so no two channels have the same one.
+        /// Change it with `setStripSource`, so no two channels have the same one.
         public internal(set) var source: SignalSource = .off
         /// Empty: show the source's name.
         public var name = ""
@@ -171,23 +171,43 @@ public struct MixerSetup: Codable, Equatable, Sendable {
     // MARK: - Changing pairs
 
     /// Make a channel and its neighbour one stereo strip: full width, centred,
-    /// at the quieter of the two levels.  An empty right side gets the source
-    /// that belongs to the left one, unless another channel uses it.
+    /// at the quieter of the two levels.  If only one of them is in use, its
+    /// source is joined by the other one of its pair.
     public mutating func link(channel: Int) {
         let left = Self.leftOfPair(channel), right = left + 1
-        guard channels.indices.contains(right), !linkedChannels.contains(left) else { return }
+        guard canLink(channel), !isLinked(channel) else { return }
+        if let (used, pair) = pairToComplete(channel) {
+            channels[left] = channels[used]
+            channels[left].source = pair.left
+            channels[right] = channels[left]
+            channels[right].source = pair.right
+            channels[right].name = ""
+            channels[right].color = nil
+        }
         for bus in mixes.indices {
             let l = channels[left].sends[bus], r = channels[right].sends[bus]
             channels[left].sends[bus] = Send(level: min(l.level, r.level),
                                              isMuted: l.isMuted || r.isMuted,
                                              isSoloed: l.isSoloed || r.isSoloed)
         }
-        if channels[right].source == .off, let partner = channels[left].source.stereoRightPartner,
-           !channels.contains(where: { $0.source == partner }) {
-            channels[right].source = partner
-        }
         linkedChannels.insert(left)
         clearHiddenSends()
+    }
+
+    /// Whether a channel and its neighbour are a stereo strip or can become
+    /// one: not if the source that's missing is on another channel.
+    public func canLink(_ channel: Int) -> Bool {
+        if isLinked(channel) { return true }
+        guard let (used, pair) = pairToComplete(channel) else { return true }
+        return !isInUse(channels[used].source == pair.left ? pair.right : pair.left)
+    }
+
+    /// If only one of a channel and its neighbour is in use: which one, and
+    /// the stereo pair its source belongs to.
+    private func pairToComplete(_ channel: Int) -> (used: Int, pair: StereoSourcePair)? {
+        let left = Self.leftOfPair(channel), used = [left, left + 1].filter { channels[$0].source != .off }
+        guard used.count == 1, let pair = channels[used[0]].source.stereoPair else { return nil }
+        return (used[0], pair)
     }
 
     /// Split a linked pair into two channels that sound the same as before.
@@ -254,17 +274,6 @@ public struct MixerSetup: Codable, Equatable, Sendable {
 
     // MARK: - Sources
 
-    /// Feed a channel.  The source is taken from any other channel that has
-    /// it: the interface would play it twice.
-    public mutating func setSource(_ source: SignalSource, channel: Int) {
-        if source != .off {
-            for ch in channels.indices where ch != channel && channels[ch].source == source {
-                channels[ch].source = .off
-            }
-        }
-        channels[channel].source = source
-    }
-
     /// Keep only the first channel with each source.
     mutating func removeDuplicateSources() {
         var seen = Set<SignalSource>()
@@ -295,7 +304,7 @@ public struct MixerSetup: Codable, Equatable, Sendable {
     }
 
     /// Feed a strip.  For a linked pair `source` is the left one of two.  A
-    /// channel that had it gets what this one had, so none ends up empty.
+    /// channel that had it gets what this one had.
     public mutating func setStripSource(_ source: SignalSource, channel: Int) {
         swapSource(source, channel: strip(of: channel))
         if isLinked(channel) { swapSource(source.stereoRightPartner ?? .off, channel: strip(of: channel) + 1) }

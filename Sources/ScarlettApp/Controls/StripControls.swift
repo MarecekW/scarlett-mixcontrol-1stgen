@@ -61,6 +61,7 @@ struct PairButton: View {
     let pair: String
     let isOn: Bool
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
@@ -70,6 +71,7 @@ struct PairButton: View {
             }
         }
         .buttonStyle(StripButtonStyle(isOn: isOn))
+        .opacity(isEnabled ? 1 : 0.4)
         .help(isOn ? "Unlink stereo pair" : "Link \(pair) as stereo")
         .accessibilityLabel(isOn ? "Unlink \(pair)" : "Link \(pair)")
     }

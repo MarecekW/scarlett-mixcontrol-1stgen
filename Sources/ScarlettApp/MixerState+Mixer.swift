@@ -13,7 +13,7 @@ extension MixerState {
     /// Without an undo step.
     func applySetup(_ new: MixerSetup) {
         setup = new
-        selection = Set(selection.map(new.strip))
+        selection = Set(selection.map(new.strip)).intersection(new.usedStrips)
         monoMixPairs.subtract(new.splitMixPairs)
         sendSetup()
         scheduleSave()

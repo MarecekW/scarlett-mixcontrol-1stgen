@@ -555,6 +555,11 @@ extension DeviceProfile {
         sources.filter { $0.category != .mixOutput }
     }
 
+    /// The same without Off.
+    public var mixerInputs: [SignalSource] {
+        matrixChannelSources.map { signalSource(fromWireByte: $0.byte) }.filter { $0 != .off }
+    }
+
     /// All Mix M1..Mn entries in source order.  Used to populate router pickers.
     public var mixBusSources: [SourceDescriptor] {
         sources.filter { $0.category == .mixOutput }

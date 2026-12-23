@@ -139,8 +139,8 @@ final class MixerSetupTests: XCTestCase {
     }
 
     func testASourceFeedsOneChannelOnly() {
-        setup.setSource(.daw1, channel: 0)
-        setup.setSource(.daw1, channel: 5)
+        setup.setStripSource(.daw1, channel: 0)
+        setup.setStripSource(.daw1, channel: 5)
         XCTAssertEqual(setup.channels[0].source, .off)
         XCTAssertEqual(setup.channels[5].source, .daw1)
     }
@@ -215,12 +215,40 @@ final class MixerSetupTests: XCTestCase {
         setup.removeStrip(17)
         XCTAssertFalse(setup.hasSolo(inMix: 0))
         XCTAssertFalse(setup.isLinked(16))
-        for channel in 8..<16 { setup.setSource(SignalSource.kinds[2].sources[channel - 8], channel: channel) }
+        for channel in 8..<16 { setup.setStripSource(SignalSource.kinds[2].sources[channel - 8], channel: channel) }
         XCTAssertEqual(setup.addStrip(.daw1, isStereo: true), 16)
         XCTAssertEqual(setup, {
             var full = MixerSetup.standard(for: .scarlett18i8)
-            for channel in 8..<16 { full.setSource(SignalSource.kinds[2].sources[channel - 8], channel: channel) }
+            for channel in 8..<16 { full.setStripSource(SignalSource.kinds[2].sources[channel - 8], channel: channel) }
             return full
         }())
+    }
+
+    func testLinkingBesideAFreeChannelCompletesThePair() {
+        for removed in [2, 3] {
+            var setup = MixerSetup.standard(for: .scarlett18i8)
+            let used = 5 - removed
+            setup.removeStrip(removed)
+            setup.channels[used].name = "Synth"
+            setup.channels[used].color = 3
+            setup[used, 0].level = -9
+            setup.link(channel: used)
+            XCTAssertEqual(setup.sources(ofStrip: 2), [.analog3, .analog4])
+            XCTAssertEqual(setup.channels[2].name, "Synth")
+            XCTAssertEqual(setup.channels[2].color, 3)
+            XCTAssertEqual(setup[2, 0].level, -9)
+            XCTAssertEqual(setup.channels[3].name, "")
+        }
+    }
+
+    func testLinkingNeedsTheOtherSourceOfThePair() {
+        var setup = MixerSetup.standard(for: .scarlett18i8)
+        setup.removeStrip(2)
+        setup.setStripSource(.analog3, channel: 8)
+        XCTAssertFalse(setup.canLink(3))
+        let before = setup
+        setup.link(channel: 3)
+        XCTAssertEqual(setup, before)
+        XCTAssertTrue(setup.canLink(0) && setup.canLink(17))
     }
 }

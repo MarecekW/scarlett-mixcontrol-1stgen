@@ -57,12 +57,10 @@ extension MixerState {
     /// Returns the new strip, already selected.
     @discardableResult
     func addChannel(_ source: SignalSource, isStereo: Bool) -> Int? {
+        unpinFreeChannels()
         var added: Int?
         edit { added = $0.addStrip(source, isStereo: isStereo) }
         guard let added else { return nil }
-        // Whatever was there before may have been pinned.
-        pinnedChannels.subtract(sides(of: [added]))
-        store.save(pinnedChannels: pinnedChannels, for: profile)
         setShown(true, channels: [added])
         select(only: added)
         return added
@@ -71,13 +69,26 @@ extension MixerState {
     func removeChannels(_ channel: Int) {
         let channels = targets(of: channel)
         edit { setup in channels.forEach { setup.removeStrip($0) } }
-        selection.subtract(channels)
+    }
+
+    /// Before they're used for something else.  Removed channels stay pinned
+    /// until then, for undo.
+    func unpinFreeChannels() {
+        guard let setup else { return }
+        pinnedChannels = pinnedChannels.filter { setup.channels[$0].source != .off }
+        store.save(pinnedChannels: pinnedChannels, for: profile)
     }
 
     /// A strip that isn't on show silences others in a mix.
     func hasHiddenSolo(inMix mix: Int) -> Bool {
         guard let setup else { return false }
         return setup.strips.contains { setup[$0, mix].isSoloed && !isShown($0) }
+    }
+
+    /// Instead of strips, if none is on show.
+    var noStripsText: String {
+        setup?.usedStrips.isEmpty == false ? "Every channel is hidden. Show some in the mixer's channel list."
+                                           : "No channels yet. Add some in the mixer's channel list."
     }
 
     struct StripGroup: Identifiable {

@@ -271,6 +271,37 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual(state.otherStrips.sorted(), Array(0..<8) + [16])
     }
 
+    func testAFreedChannelIsNotSelected() {
+        let state = connected().state
+        state.addChannel(.spdif1, isStereo: false)
+        state.undo()
+        XCTAssertEqual(state.selection, [])
+        state.redo()
+        state.selection = [0, 8]
+        state.edit { $0.removeStrip(8) }   // from the strip's source menu
+        XCTAssertEqual(state.selection, [0])
+    }
+
+    func testRemovingSeveralChannels() {
+        let rig = connected(), state = rig.state
+        state.toggleLink(channel: 0)
+        state.selection = [0, 3, 16]
+        state.removeChannels(3)
+        XCTAssertEqual(state.otherStrips, [2, 4, 5, 6, 7])
+        rig.assertHolds(state.setup)
+    }
+
+    func testAPinDoesNotOutliveItsChannel() {
+        let state = connected().state
+        state.togglePin(channel: 3)
+        state.removeChannels(3)
+        state.undo()
+        XCTAssertEqual(state.pinnedStrips, [3])
+        state.redo()
+        state.toggleLink(channel: 2)
+        XCTAssertEqual(state.pinnedStrips, [])
+    }
+
     func testAddingAndRemovingAChannel() {
         let rig = connected(), state = rig.state
         state.togglePin(channel: 8)   // left over from an earlier channel there

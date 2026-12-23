@@ -68,7 +68,7 @@ final class ConnectTests: XCTestCase {
         let rig = TestRig(.scarlett18i8, reads: .zeroLevelsAndRouting)
         rig.connect()
         rig.state.userLoadStandardSetup()
-        rig.state.edit { $0[2, 0].level = -7; $0.setSource(.adat1, channel: 5) }
+        rig.state.edit { $0[2, 0].level = -7; $0.setStripSource(.adat1, channel: 5) }
         let setup = rig.state.setup
         rig.assertHolds(setup)
         rig.relaunch()

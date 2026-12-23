@@ -130,6 +130,7 @@ extension MixerState {
     func toggleLink(channel: Int) {
         guard let isLinked = setup?.isLinked(channel) else { return }
         let channels = targets(of: channel)
+        unpinFreeChannels()
         edit { setup in
             for channel in channels { isLinked ? setup.unlink(channel: channel) : setup.link(channel: channel) }
         }

@@ -21,7 +21,7 @@ public struct StereoSourcePair: Hashable, Identifiable, Sendable {
 }
 
 extension SignalSource {
-    /// All sources by kind, in the order they're listed everywhere.
+    /// All sources by kind, in the order of the channel list.
     public static let kinds: [(name: String, sources: [SignalSource])] = [
         ("Analog", [.analog1, .analog2, .analog3, .analog4, .analog5, .analog6, .analog7, .analog8]),
         ("S/PDIF", [.spdif1, .spdif2]),
@@ -33,15 +33,20 @@ extension SignalSource {
         .daw11, .daw12, .daw13, .daw14, .daw15, .daw16, .daw17, .daw18, .daw19, .daw20,
     ]
 
+    /// The stereo pair this is a side of: DAW 1+2 for DAW 1 and DAW 2.
+    var stereoPair: StereoSourcePair? {
+        for kind in Self.kinds {
+            guard let index = kind.sources.firstIndex(of: self) else { continue }
+            let left = index - index % 2
+            return StereoSourcePair(left: kind.sources[left], right: kind.sources[left + 1])
+        }
+        return nil
+    }
+
     /// The source to the right of this one in a stereo pair, when this is the
     /// left side of one (DAW 1 → DAW 2, but DAW 2 → nil).
     public var stereoRightPartner: SignalSource? {
-        for family in Self.kinds.map(\.sources) {
-            if let index = family.firstIndex(of: self) {
-                return index.isMultiple(of: 2) && index + 1 < family.count ? family[index + 1] : nil
-            }
-        }
-        return nil
+        stereoPair.flatMap { $0.left == self ? $0.right : nil }
     }
 
     /// Which analog input this is (1-based), if it is one.

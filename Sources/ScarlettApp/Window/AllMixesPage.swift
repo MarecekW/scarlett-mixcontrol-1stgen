@@ -29,7 +29,7 @@ struct AllMixesPage: View {
                         .frame(height: Self.rowHeight)
                     }
                     if strips.isEmpty {
-                        Text("Every channel is hidden. Show some in the channel list of the mixer.")
+                        Text(state.noStripsText)
                             .foregroundStyle(Palette.secondaryText.color).padding(20)
                     }
                 }

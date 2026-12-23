@@ -96,14 +96,13 @@ private struct AddChannelMenu: View {
 
     var body: some View {
         let isFull = setup.freeChannel(isStereo: false) == nil
-        let available = profile.matrixChannelSources.map { profile.signalSource(fromWireByte: $0.byte) }
         Menu {
             ForEach(SignalSource.kinds, id: \.name) { kind in
-                let sources = kind.sources.filter(available.contains)
+                let sources = kind.sources.filter(profile.mixerInputs.contains)
                 if !sources.isEmpty {
                     Menu(kind.name) {
                         // What's usual for the kind first.
-                        if kind.name == "Analog" {
+                        if sources[0].analogInput != nil {
                             single(sources)
                             Divider()
                             Menu("Stereo Pair") { pairs(sources) }
