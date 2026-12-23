@@ -64,7 +64,13 @@ struct MixerPage: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                OutputArea(state: state, setup: setup, width: widths.outputs)
+                StripArea(width: widths.outputs) {
+                    Text("Outputs")
+                    Spacer(minLength: 0)
+                    outputsMenu
+                } strips: {
+                    ForEach(state.visibleOutputGroups, id: \.label) { OutputStripView(state: state, setup: setup, pair: $0) }
+                }
             }
             .padding(8)
         }
@@ -78,27 +84,8 @@ struct MixerPage: View {
                              editInList: showsList ? { rename($0) } : nil)
         }
     }
-}
 
-/// The outputs on show, and which ones those are.
-@MainActor
-struct OutputArea: View {
-    let state: MixerState
-    let setup: MixerSetup
-    let width: CGFloat
-
-    var body: some View {
-        StripArea(width: width) {
-            Text("Outputs")
-            Spacer(minLength: 0)
-            menu
-        } strips: {
-            ForEach(state.visibleOutputGroups, id: \.label) { OutputStripView(state: state, setup: setup, pair: $0) }
-        }
-        .foregroundStyle(Palette.secondaryText.color)
-    }
-
-    private var menu: some View {
+    private var outputsMenu: some View {
         Menu {
             ForEach(state.physicalOutputGroups, id: \.label) { group in
                 Toggle(group.label, isOn: Binding { state.visiblePairLabels.contains(group.label) } set: { _ in

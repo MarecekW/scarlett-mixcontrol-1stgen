@@ -10,7 +10,9 @@ import AppKit
 final class AppController {
     static let shared = AppController()
 
-    static let mainWindowID = "main"
+    /// Not "main" as before v0.3.0: macOS keeps a window's size by this, and
+    /// the old one was much taller.
+    static let mainWindowID = "mixer"
 
     /// The page in the main window.
     var page = Page.mixer

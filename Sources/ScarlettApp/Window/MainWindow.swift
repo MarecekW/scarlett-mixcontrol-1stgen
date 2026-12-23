@@ -21,12 +21,7 @@ struct MainWindow: View {
             Group {
                 switch app.page {
                 case .device: DeviceView(state: state)   // its log is there to find out why nothing connects
-                case .mixer:
-                    if state.isConnected, state.setup == nil {
-                        PageWithoutSetup(state: state)
-                    } else {
-                        whenReady { MixerPage(state: state, setup: $0) }
-                    }
+                case .mixer: whenReady { MixerPage(state: state, setup: $0) }
                 case .routing: whenReady { _ in RoutingView(state: state) }
                 }
             }
@@ -44,7 +39,10 @@ struct MainWindow: View {
         if state.isConnected, let setup = state.setup {
             page(setup)
         } else {
-            StatusMessage(state: state)
+            ZStack {
+                if state.isConnected { MixerBackdrop(state: state) }
+                StatusMessage(state: state)
+            }
         }
     }
 }
@@ -66,8 +64,8 @@ private struct TitleBar: View {
             HStack(spacing: 10) {
                 if state.isConnected {
                     // The mixer has its own, once there is one.
-                    if page == .mixer ? state.setup == nil : state.masterMuted {
-                        MuteAllButton(state: state, title: state.masterMuted ? "Outputs muted, click to unmute" : "Mute all")
+                    if state.masterMuted, page != .mixer || state.setup == nil {
+                        MuteAllButton(state: state, title: "Outputs muted, click to unmute")
                     }
                     presets
                 }
@@ -145,41 +143,28 @@ private struct TitleBar: View {
     }
 }
 
-/// What can be controlled while the mixer's settings aren't known: outputs
-/// and input switches.
+/// The mixer to come, out of focus behind the question whether to set it up.
 @MainActor
-private struct PageWithoutSetup: View {
+private struct MixerBackdrop: View {
     let state: MixerState
 
     var body: some View {
-        GeometryReader { geometry in
-            HStack(spacing: DeskWidths.gap) {
-                VStack(spacing: 10) {
-                    StatusMessage(state: state)
-                    inputs
+        let setup = MixerSetup.standard(for: state.profile)
+        // Laid over a colour, so that it doesn't make the window wider.
+        Palette.window.color.overlay(alignment: .topLeading) {
+            HStack(spacing: 1) {
+                ForEach(setup.strips, id: \.self) {
+                    ChannelStripView(state: state, setup: setup, channel: $0, mix: 0, visible: [])
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                OutputArea(state: state, setup: MixerSetup(profile: state.profile),
-                           width: DeskWidths(available: geometry.size.width - 16, pinned: 0, channels: 0,
-                                             outputs: state.visibleOutputGroups.count).outputs)
             }
             .padding(8)
+            .blur(radius: 7)
+            .opacity(0.45)
         }
-    }
-
-    private var inputs: some View {
-        let profile = state.profile
-        let inputs = Set(profile.impedanceChannels + profile.padChannels + profile.hiLoChannels).sorted()
-        return HStack(alignment: .top, spacing: 10) {
-            ForEach(inputs, id: \.self) { input in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Analog \(input)").font(.system(size: 11)).foregroundStyle(Palette.secondaryText.color)
-                    HStack(spacing: 2) { InputSwitches(state: state, label: "Analog \(input)", inputs: [input]) }
-                        .frame(height: 16)
-                }
-                .frame(width: StripMetrics.width - 10)
-            }
-        }
+        .clipped()
+        .disabled(true)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -207,8 +192,11 @@ private struct StatusMessage: View {
                 }
             }
         }
-        .frame(maxWidth: 430)
-        .padding(20)
+        .frame(maxWidth: 400)
+        .padding(28)
+        .background(Palette.groupHeading.color, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.button.color) }
+        .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
     }
 
     private var message: (String, String) {

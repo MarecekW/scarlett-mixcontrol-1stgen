@@ -34,7 +34,7 @@ final class DesignPreview: XCTestCase {
         rig.state.pinnedChannels = [16]
         for page in Page.allCases {
             AppController.shared.page = page
-            try render(MainWindow(state: rig.state), size: CGSize(width: 1180, height: 600),
+            try render(MainWindow(state: rig.state), size: CGSize(width: 1180, height: 540),
                        to: folder.appendingPathComponent("window-\(page).png"))
         }
         AppController.shared.page = .mixer
@@ -42,7 +42,7 @@ final class DesignPreview: XCTestCase {
         rig.state.setMono(true, mixPair: 0)
         rig.state.selectedMix = 2
         rig.state.setShown(false, channels: [2])
-        try render(MainWindow(state: rig.state), size: CGSize(width: 900, height: 500),
+        try render(MainWindow(state: rig.state), size: CGSize(width: 900, height: 420),
                    to: folder.appendingPathComponent("window-small.png"))
         rig.state.undo()
         rig.state.selectedMix = 0
@@ -52,14 +52,14 @@ final class DesignPreview: XCTestCase {
         big.connect()
         big.state.visiblePairLabels = Set(big.state.physicalOutputGroups.map(\.label))
         big.state.applyFrontPanel(.init(potAttenuationDb: -12, dim: false, mute: true))
-        try render(MainWindow(state: big.state), size: CGSize(width: 1180, height: 600),
+        try render(MainWindow(state: big.state), size: CGSize(width: 1180, height: 540),
                    to: folder.appendingPathComponent("window-18i20.png"))
         let new = TestRig(.scarlett18i8, reads: .zeroLevelsAndRouting)
         new.connect()
-        try render(MainWindow(state: new.state), size: CGSize(width: 900, height: 500),
+        try render(MainWindow(state: new.state), size: CGSize(width: 900, height: 420),
                    to: folder.appendingPathComponent("window-first.png"))
         new.state.disconnect(.waiting)
-        try render(MainWindow(state: new.state), size: CGSize(width: 900, height: 500), isPlain: true,
+        try render(MainWindow(state: new.state), size: CGSize(width: 900, height: 420), isPlain: true,
                    to: folder.appendingPathComponent("window-waiting.png"))
         rig.state.presets = [ScarlettPreset(name: "Podcast", setup: setup),
                              ScarlettPreset(name: "Studio", setup: .standard(for: .scarlett8i6))]

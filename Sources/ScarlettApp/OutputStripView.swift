@@ -6,7 +6,6 @@ import ScarlettCore
 @MainActor
 struct OutputStripView: View {
     let state: MixerState
-    /// An empty one while there's none.
     let setup: MixerSetup
     let pair: MixerState.OutputPair
     @State private var isTyping = false
@@ -23,7 +22,6 @@ struct OutputStripView: View {
         Strip(name: pair.label, background: isSilent ? Palette.silentStrip : Palette.outputStrip, number: number) {
             SourceMenu(title: setup.title(of: choice), label: "Source for \(pair.label)",
                        fill: Palette.routeField(setup.color(of: choice))) { routes(choice) }
-                .disabled(state.setup == nil)
         } tags: {
             if isMonitor { monoButton(choice); dimButton }
         } pan: {
@@ -80,7 +78,7 @@ struct OutputStripView: View {
             Button("Reset to 0 dB") { level.wrappedValue = 0 }
             Button("Set Level…") { isTyping = true }
         }
-        Menu("Source") { routes(choice) }.disabled(state.setup == nil)
+        Menu("Source") { routes(choice) }
         Divider()
         Button("Hide \(pair.label)") { state.userToggleOutputPairVisible(label: pair.label) }
     }

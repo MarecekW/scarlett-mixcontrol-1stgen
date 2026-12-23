@@ -56,9 +56,11 @@ struct ScarlettApp: App {
         Window("Scarlett MixControl", id: AppController.mainWindowID) {
             MainWindow(state: state)
                 .background(WindowAccessor { AppController.shared.attachMainWindow($0) })
-                .frame(minWidth: 900, minHeight: 500)
+                .frame(minWidth: 900, minHeight: 420)
         }
-        .defaultSize(width: 1180, height: 600)
+        // Without this SwiftUI draws a title bar over the page's own.
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1180, height: 540)
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .undoRedo) {
