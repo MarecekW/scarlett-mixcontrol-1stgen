@@ -28,14 +28,15 @@ struct Adjustable: ViewModifier {
     func body(content: Content) -> some View {
         content
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 2).onChanged(dragged).onEnded { _ in
-                drag = nil
-                editing(false)
-            })
+            .gesture(DragGesture(minimumDistance: 2).onChanged(dragged).onEnded { _ in endDrag() })
             .simultaneousGesture(TapGesture(count: 2).onEnded(resetOnce))
             .simultaneousGesture(TapGesture().modifiers(.option).onEnded(resetOnce))
             .onHover { $0 ? watchScrolling() : stopWatching() }
-            .onDisappear(perform: stopWatching)
+            .onDisappear {
+                stopWatching()
+                endDrag()
+                endScroll()
+            }
             .focusable()
             .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow], phases: [.down, .repeat]) { press in
                 let isUp = press.key == .upArrow || press.key == .rightArrow
@@ -57,6 +58,12 @@ struct Adjustable: ViewModifier {
     private func stepOnce(_ direction: Double, isFine: Bool) {
         editing(true)
         step(direction, isFine)
+        editing(false)
+    }
+
+    private func endDrag() {
+        guard drag != nil else { return }
+        drag = nil
         editing(false)
     }
 
@@ -97,9 +104,14 @@ struct Adjustable: ViewModifier {
         scrollEnd?.cancel()
         scrollEnd = Task {
             try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            scrollPosition = nil
-            editing(false)
+            if !Task.isCancelled { endScroll() }
         }
+    }
+
+    private func endScroll() {
+        scrollEnd?.cancel()
+        guard scrollPosition != nil else { return }
+        scrollPosition = nil
+        editing(false)
     }
 }

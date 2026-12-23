@@ -34,6 +34,11 @@ extension MixerState {
     func outputMuted(_ output: UInt16) -> Bool { outputMutes[output] ?? false }
 
     func userSetPairAtten(leftWValue: UInt16, db: Double) {
+        asOneStep { applyPairAtten(leftWValue: leftWValue, db: db) }
+    }
+
+    /// Without an undo step.
+    func applyPairAtten(leftWValue: UInt16, db: Double) {
         guard profile.hasGainStage(wValue: leftWValue) else { return }
         pairAttens[leftWValue] = db
         sendLevel(ofPair: leftWValue)
@@ -62,7 +67,7 @@ extension MixerState {
         guard let level = pairAttens[left], left == monitorPairLeftWValue else { return pairAttens[left] }
         let panel = frontPanelControlsMonitor ? hwMonitor : nil
         if panel?.mute == true { return MixGain.floorDb }
-        return dimEnabled || panel?.dim == true ? max(MixGain.floorDb, level - Self.dimDb) : level
+        return dimEnabled || frontPanelDims ? max(MixGain.floorDb, level - Self.dimDb) : level
     }
 
     func sendLevel(ofPair left: UInt16) {
@@ -112,7 +117,34 @@ extension MixerState {
         }
     }
 
+    // MARK: - Routing and meters
+
+    func routeChoice(ofPair pair: OutputPair) -> RouteChoice {
+        setup?.routeChoice(left: setup?.outputs[pair.outputs[0].wValue],
+                           right: setup?.outputs[pair.outputs[1].wValue]) ?? .split(left: nil, right: nil)
+    }
+
+    func setRoute(_ choice: RouteChoice, ofPair pair: OutputPair) {
+        edit {
+            $0.outputs[pair.outputs[0].wValue] = choice.sides.left
+            $0.outputs[pair.outputs[1].wValue] = choice.sides.right
+        }
+    }
+
+    /// What an output plays in dB, worked out: the interface reports only the
+    /// level before its fader, Dim and mutes.
+    func outputLevel(_ output: UInt16, in reading: PeakReading) -> Double {
+        guard let source = setup?.outputs[output], !masterMuted, !outputMuted(output) else { return -.infinity }
+        let level = reading.level(for: source, profile: profile)
+        guard profile.hasGainStage(wValue: output) else { return level }
+        let left = physicalOutputGroups.first { $0.outputs.contains { $0.wValue == output } }?.outputs[0].wValue
+        let gain = left.flatMap(effectiveLevel) ?? 0
+        return gain > MixGain.floorDb ? level + gain : -.infinity
+    }
+
     // MARK: - 18i20 front panel
+
+    var frontPanelDims: Bool { frontPanelControlsMonitor && hwMonitor?.dim == true }
 
     /// The 18i20 only reports its knob and its Dim and Mute buttons; the app
     /// has to apply them.  The knob picks up the fader as on other mixers:

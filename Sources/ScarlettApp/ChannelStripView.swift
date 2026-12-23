@@ -8,7 +8,10 @@ struct ChannelStripView: View {
     let setup: MixerSetup
     let channel: Int
     let mix: Int
-    var isSelected = false
+    /// The strips on show, for selecting a range.
+    let visible: [Int]
+    @State private var isTyping = false
+    @State private var isEditing = false
 
     private var send: MixerSetup.Send { setup[channel, mix] }
     private var name: String { setup.title(ofChannel: channel) }
@@ -17,38 +20,131 @@ struct ChannelStripView: View {
         let color = Palette.choice(setup.channels[channel].color)
         let isSilent = !setup.isAudible(channel: channel, bus: mix)
         let isLinked = setup.isLinked(channel)
+        let isSelected = state.selection.contains(channel)
+        let sources = setup.sources(ofStrip: channel)
+        let pair = "\(channel - channel % 2 + 1)+\(channel - channel % 2 + 2)"
+        let menus = ChannelMenus(state: state, setup: setup, channel: channel, mix: mix)
+
         Strip(background: isSilent ? (color ?? Palette.silentStrip).over(Palette.silentStrip, 0.05)
                                    : (color ?? Palette.strip).over(Palette.strip, 0.36),
-              namePlate: color?.over(RGB(0x080b14), 0.76) ?? Palette.namePlate,
-              name: name,
-              number: isLinked ? "\(channel + 1)+\(channel + 2)" : "\(channel + 1)",
-              isSelected: isSelected, isSilent: isSilent) {
+              number: isLinked ? pair : "\(channel + 1)", isSelected: isSelected) {
             ChannelSourceMenu(state: state, setup: setup, channel: channel)
         } tags: {
-            InputSwitches(state: state, inputs: setup.sources(ofStrip: channel).compactMap(\.analogInput))
+            InputSwitches(state: state, inputs: sources.compactMap(\.analogInput))
         } pan: {
-            if setup.isStereoMix(mix) { PanSlider(pan: binding(\.pan), label: "\(name) \(isLinked ? "balance" : "pan")") }
+            if setup.isStereoMix(mix) {
+                PanSlider(pan: Binding { state.setup?[channel, mix].pan ?? 0 } set: { new in
+                    state.editSends(of: channel, mix: mix) { $0.pan = new }
+                }, label: "\(name) \(isLinked ? "balance" : "pan")", editing: state.setEditing)
+                .contextMenu { menus.pan }
+            }
         } buttons: {
             MuteButton(title: "M", label: name, isOn: send.isMuted, isImplied: isSilent) {
-                state.edit { $0[channel, mix].isMuted.toggle() }
+                state.toggleMute(channel: channel, mix: mix)
             }
-            SoloButton(label: name, isOn: send.isSoloed) { state.edit { $0[channel, mix].isSoloed.toggle() } }
-            PairButton(pair: "\(channel - channel % 2 + 1)+\(channel - channel % 2 + 2)", isOn: isLinked) {
-                state.edit { isLinked ? $0.unlink(channel: channel) : $0.link(channel: channel) }
+            .contextMenu { menus.mute }
+            SoloButton(label: name, isOn: send.isSoloed) {
+                NSEvent.modifierFlags.contains(.option) ? state.soloOnly(channel: channel, mix: mix)
+                                                       : state.toggleSolo(channel: channel, mix: mix)
             }
+            .contextMenu { menus.solo }
+            PairButton(pair: pair, isOn: isLinked) { state.toggleLink(channel: channel) }
         } level: {
-            Fader(db: binding(\.level), scale: .channel, label: name, isSilent: isSilent)
+            Fader(db: level, scale: .channel, label: name, isSilent: isSilent, editing: state.setEditing)
+                .contextMenu { menus.level { isTyping = true } }
             FaderScale(scale: .channel)
-            SourceMeters(state: state, sources: setup.sources(ofStrip: channel))
+            SourceMeters(state: state, sources: sources)
         } readout: {
-            LevelField(db: binding(\.level), scale: .channel, label: name)
-            SourcePeak(state: state, sources: setup.sources(ofStrip: channel))
+            LevelField(db: level, isTyping: $isTyping, scale: .channel, label: name, editing: state.setEditing)
+            SourcePeak(state: state, sources: sources)
+        } plate: {
+            Button(action: clickedName) {
+                NamePlate(name: name, color: color?.over(RGB(0x080b14), 0.76) ?? Palette.namePlate,
+                          isSelected: isSelected, isSilent: isSilent)
+            }
+            .buttonStyle(.plain)
+            .help("\(name). Click to select, double-click to edit.")
+            .contextMenu { menus.name { edit() } }
+            .popover(isPresented: $isEditing, arrowEdge: .top) {
+                ChannelEditor(state: state, setup: state.setup ?? setup, channel: channel, mix: mix)
+            }
         }
     }
 
-    private func binding(_ value: WritableKeyPath<MixerSetup.Send, Double>) -> Binding<Double> {
-        Binding { state.setup?[channel, mix][keyPath: value] ?? 0 }
-            set: { new in state.edit { $0[channel, mix][keyPath: value] = new } }
+    private var level: Binding<Double> {
+        Binding { state.setup?[channel, mix].level ?? 0 } set: { state.setLevel($0, channel: channel, mix: mix) }
+    }
+
+    private func clickedName() {
+        guard (NSApp.currentEvent?.clickCount ?? 1) < 2 else { return edit() }
+        let keys = NSEvent.modifierFlags
+        state.select(channel: channel, adding: keys.contains(.command), through: keys.contains(.shift), in: visible)
+    }
+
+    private func edit() {
+        if !state.selection.contains(channel) { state.selection = [channel] }
+        isEditing = true
+    }
+}
+
+/// What right-clicking the parts of a channel strip offers.  Applies to all
+/// selected channels if this is one of them.
+@MainActor
+private struct ChannelMenus {
+    let state: MixerState
+    let setup: MixerSetup
+    let channel: Int
+    let mix: Int
+
+    private var otherMixes: [Int] { setup.mixTabs.filter { $0 != setup.mix(of: mix) } }
+
+    @ViewBuilder
+    func level(type: @escaping () -> Void) -> some View {
+        Button("Reset to 0 dB") { state.editSends(of: channel, mix: mix) { $0.level = 0 } }
+        Button("Set Level…", action: type)
+        Button("Turn Off (−∞)") { state.editSends(of: channel, mix: mix) { $0.level = MixGain.floorDb } }
+        copyMenu("Copy Level To") { $1.level = $0.level }
+    }
+
+    @ViewBuilder
+    var pan: some View {
+        ForEach([("Centre", 0.0), ("Hard Left", -1), ("Hard Right", 1)], id: \.0) { title, pan in
+            Button(title) { state.editSends(of: channel, mix: mix) { $0.pan = pan } }
+        }
+        copyMenu("Copy To") { ($1.pan, $1.width) = ($0.pan, $0.width) }
+    }
+
+    @ViewBuilder
+    var mute: some View {
+        Button("Mute in All Mixes") { state.setMuteInAllMixes(true, channel: channel) }
+        Button("Unmute in All Mixes") { state.setMuteInAllMixes(false, channel: channel) }
+        Divider()
+        Button("Clear All Mutes in This Mix") { state.clearMutes(inMix: mix) }
+    }
+
+    @ViewBuilder
+    var solo: some View {
+        Button("Solo Only This") { state.soloOnly(channel: channel, mix: mix) }
+        Button("Clear All Solos") { state.clearSolos(inMix: mix) }
+    }
+
+    @ViewBuilder
+    func name(edit: @escaping () -> Void) -> some View {
+        Button("Name and Colour…", action: edit)
+        Button(setup.isLinked(channel) ? "Unlink Stereo Pair" : "Link as Stereo Pair") { state.toggleLink(channel: channel) }
+        Divider()
+        Button("Reset Channel") { state.resetChannel(channel) }
+    }
+
+    private func copyMenu(_ title: String,
+                          _ copy: @escaping (MixerSetup.Send, inout MixerSetup.Send) -> Void) -> some View {
+        Menu(title) {
+            Button("All Mixes") { state.copySends(of: channel, from: mix, to: otherMixes, copy) }
+            Divider()
+            ForEach(otherMixes, id: \.self) { other in
+                Button(setup.title(ofMix: other)) { state.copySends(of: channel, from: mix, to: [other], copy) }
+            }
+        }
     }
 }
 
@@ -132,9 +228,4 @@ private struct SourcePeak: View {
         let peaks = sources.map { state.peaksMax.level(for: $0.bus, profile: state.profile) }
         PeakField(peak: peaks.max() ?? -.infinity) { sources.forEach { state.clearMaxPeak($0.bus) } }
     }
-}
-
-private extension SignalSource {
-    /// The same signal as something an output or meter can name.
-    var bus: MixBus { MixBus(rawValue: rawValue) ?? .off }
 }

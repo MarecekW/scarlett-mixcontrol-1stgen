@@ -81,7 +81,8 @@ struct TagButton: View {
 
     var body: some View {
         Button(title, action: action)
-            .buttonStyle(StripButtonStyle(isOn: isOn, lit: Palette.tag, fontSize: 9.5))
+            .buttonStyle(StripButtonStyle(isOn: isOn, lit: Palette.tag, fontSize: 9))
+            .tracking(-0.2)
             .clipShape(RoundedRectangle(cornerRadius: 2))
             .help(help)
             .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -115,29 +116,32 @@ struct SourceMenu<Items: View>: View {
 /// A level that can be clicked and typed over.
 struct LevelField: View {
     @Binding var db: Double
+    /// Also set from outside, by "Set Level…".
+    @Binding var isTyping: Bool
     let scale: LevelScale
     let label: String
     var editing: (Bool) -> Void = { _ in }
 
-    @State private var text: String?
+    @State private var text = ""
     @FocusState private var isFocused: Bool
 
     var body: some View {
         Group {
-            if text != nil {
-                TextField("", text: Binding { text ?? "" } set: { text = $0 })
+            if isTyping {
+                TextField("", text: $text)
                     .textFieldStyle(.plain).multilineTextAlignment(.center)
                     .focused($isFocused)
                     .onSubmit(commit)
-                    .onExitCommand { text = nil }
+                    .onExitCommand { isTyping = false }
                     .onChange(of: isFocused) { if !isFocused { commit() } }
-                    .onAppear { isFocused = true }
+                    .onAppear {
+                        text = db > MixGain.floorDb ? String(format: "%.1f", db) : ""
+                        isFocused = true
+                    }
             } else {
-                Button(LevelText.fader(db)) {
-                    text = db > MixGain.floorDb ? String(format: "%.1f", db) : ""
-                }
-                .buttonStyle(ReadoutStyle())
-                .help("Click to type a level")
+                Button(LevelText.fader(db)) { isTyping = true }
+                    .buttonStyle(ReadoutStyle())
+                    .help("Click to type a level")
             }
         }
         .modifier(ReadoutFace())
@@ -145,8 +149,9 @@ struct LevelField: View {
     }
 
     private func commit() {
-        defer { text = nil }
-        guard let typed = text.flatMap(LevelText.parse) else { return }
+        guard isTyping else { return }   // Enter, and then the lost focus
+        isTyping = false
+        guard let typed = LevelText.parse(text) else { return }
         editing(true)
         db = scale.clamped(typed)
         editing(false)
@@ -175,7 +180,7 @@ private struct ReadoutStyle: ButtonStyle {
     }
 }
 
-private struct ReadoutFace: ViewModifier {
+struct ReadoutFace: ViewModifier {
     var text = Palette.text
     var fill: Color?
 

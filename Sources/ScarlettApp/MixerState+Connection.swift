@@ -53,6 +53,8 @@ extension MixerState {
         firmware = device.firmwareBCD().map(Int.init)
         serial = device.serialNumber()
         monoMixPairs = []
+        selection = []
+        history = .init()
         hwMonitor = nil
         pairAttens = [:]
         outputMutes = [:]
@@ -140,6 +142,7 @@ extension MixerState {
         }
         sendSetup()   // only what couldn't be taken as it was
         scheduleSave()
+        history = .init()
         logEvent(.info, "Setup", "Reloaded from the interface")
         return true
     }

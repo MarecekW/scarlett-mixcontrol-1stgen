@@ -2,22 +2,20 @@ import SwiftUI
 
 /// The frame every strip is built in, so the parts of all strips line up:
 /// channels, outputs and the menu bar panel.
-struct Strip<Source: View, Tags: View, Pan: View, Buttons: View, Level: View, Readout: View>: View {
+struct Strip<Source: View, Tags: View, Pan: View, Buttons: View, Level: View, Readout: View, Plate: View>: View {
     static var width: CGFloat { 72 }
 
     let background: RGB
-    let namePlate: RGB
-    let name: String
     /// "5+6", "Out 1+2"
     let number: String
     var isSelected = false
-    var isSilent = false
     @ViewBuilder let source: Source
     @ViewBuilder let tags: Tags
     @ViewBuilder let pan: Pan
     @ViewBuilder let buttons: Buttons
     @ViewBuilder let level: Level
     @ViewBuilder let readout: Readout
+    @ViewBuilder let plate: Plate
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,18 +31,30 @@ struct Strip<Source: View, Tags: View, Pan: View, Buttons: View, Level: View, Re
                     .frame(maxWidth: .infinity, alignment: .leading).frame(height: 16).padding(.top, 3)
             }
             .padding(.horizontal, 5)
-            Text(name).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                .opacity(isSilent ? 0.75 : 1).lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 6).frame(height: 26)
-                .background(namePlate.color)
-                .overlay(alignment: .top) { if isSelected { Rectangle().fill(.white).frame(height: 3) } }
+            plate
         }
         .frame(width: Self.width)
         .background(background.color)
         .overlay(alignment: .leading) { Rectangle().fill(.white.opacity(0.05)).frame(width: 1) }
         .overlay { if isSelected { Rectangle().strokeBorder(Palette.lit.color) } }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(name)
+    }
+}
+
+/// The name at the bottom of a strip.
+struct NamePlate: View {
+    let name: String
+    let color: RGB
+    var isSelected = false
+    var isSilent = false
+
+    var body: some View {
+        Text(name).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+            .opacity(isSilent ? 0.75 : 1).lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 6).frame(height: 26)
+            .background(color.color)
+            .overlay(alignment: .top) { if isSelected { Rectangle().fill(.white).frame(height: 3) } }
+            .contentShape(Rectangle())
     }
 }

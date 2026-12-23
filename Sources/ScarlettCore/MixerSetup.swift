@@ -45,6 +45,11 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         /// Empty: show the default name.
         public var name = ""
         public var color: Int?
+
+        public init(name: String = "", color: Int? = nil) {
+            self.name = name
+            self.color = color
+        }
     }
 
     public let productID: UInt16

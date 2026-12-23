@@ -7,8 +7,14 @@ extension MixerState {
         guard var changed = setup else { return }
         change(&changed)
         guard changed != setup else { return }
-        setup = changed
-        monoMixPairs.subtract(changed.splitMixPairs)
+        asOneStep { applySetup(changed) }
+    }
+
+    /// Without an undo step.
+    func applySetup(_ new: MixerSetup) {
+        setup = new
+        selection.formIntersection(new.strips)
+        monoMixPairs.subtract(new.splitMixPairs)
         sendSetup()
         scheduleSave()
     }
@@ -16,6 +22,7 @@ extension MixerState {
     /// Replace the whole setup, sending all of it.
     func replaceSetup(_ new: MixerSetup) {
         setup = new
+        selection = []
         monoMixPairs = []
         showFirstLaunchPrompt = false
         sendSetup(resend: true)
@@ -37,10 +44,12 @@ extension MixerState {
 
     func userLoadStandardSetup() {
         guard isConnected else { return }
-        replaceSetup(.standard(for: profile))
-        selectedMix = 0
-        resetUSBInputs()
-        markLoaded(.factoryDefault)
+        asOneStep {
+            replaceSetup(.standard(for: profile))
+            selectedMix = 0
+            resetUSBInputs()
+            markLoaded(.factoryDefault)
+        }
         logEvent(.info, "Setup", "Standard setup loaded")
     }
 

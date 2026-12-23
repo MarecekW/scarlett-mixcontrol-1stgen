@@ -49,6 +49,10 @@ final class MixerState {
     var selectedMix = 0 {
         didSet { if isConnected, selectedMix != oldValue { store.save(selectedMix: selectedMix, for: profile) } }
     }
+    /// Selected strips, by channel.
+    var selection: Set<Int> = []
+    @ObservationIgnored var selectionAnchor: Int?
+    var history = UndoHistory<Undoable>()
     /// Ask whether to load the standard setup.
     var showFirstLaunchPrompt = false
     @ObservationIgnored var saveTask: Task<Void, Never>?

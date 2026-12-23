@@ -32,7 +32,10 @@ extension MixerState {
             profile.defaultCaptureSources.enumerated().map { ($0.offset, $0.element) }))
     }
 
-    private func setUSBInputs(_ inputs: [Int: MixBus]) {
+    private func setUSBInputs(_ inputs: [Int: MixBus]) { asOneStep { applyUSBInputs(inputs) } }
+
+    /// Without an undo step.
+    func applyUSBInputs(_ inputs: [Int: MixBus]) {
         let inputs = inputs.filter { (0..<profile.usbInputCount).contains($0.key) }
         usbInputs.merge(inputs) { $1 }
         store.save(usbInputs: usbInputs, for: profile)

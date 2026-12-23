@@ -5,20 +5,21 @@ extension MixerState {
     // MARK: - Loading
 
     func userLoadPreset(_ preset: ScarlettPreset) throws {
-        try apply(preset)
-        markLoaded(.preset(preset.id))
+        try load(preset, as: .preset(preset.id))
     }
 
     func userImportSnapshot(from url: URL) throws {
-        try apply(ScarlettPreset.decode(Data(contentsOf: url)))
-        markLoaded(.file(url.lastPathComponent))
+        try load(.decode(Data(contentsOf: url)), as: .file(url.lastPathComponent))
         logEvent(.info, "Presets", "Loaded \(url.lastPathComponent)")
     }
 
-    private func apply(_ preset: ScarlettPreset) throws {
+    private func load(_ preset: ScarlettPreset, as source: LoadedPreset.Source) throws {
         guard isConnected else { throw ScarlettPresetError.notConnected }
         try preset.validate(for: profile)
-        replaceSetup(setup.map(preset.setup.filled) ?? preset.setup)
+        asOneStep {
+            replaceSetup(setup.map(preset.setup.filled) ?? preset.setup)
+            markLoaded(source)
+        }
     }
 
     // MARK: - Saving
