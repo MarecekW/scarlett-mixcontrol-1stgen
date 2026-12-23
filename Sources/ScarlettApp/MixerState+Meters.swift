@@ -2,19 +2,15 @@ import AppKit
 import ScarlettCore
 
 extension MixerState {
-    /// How fast `peaksHeld` falls.
-    private static let decayDbPerSecond = 6.0
-
     /// Connect, then keep the meters going while something shows them.
     func runMeters() async {
-        var lastTick = Date(), lastClockRead = Date.distantPast
+        var lastClockRead = Date.distantPast
         var hasOldPeaks = true
         while !Task.isCancelled {
             guard let device, isConnected else {
                 attemptConnect()
                 if !isConnected { try? await Task.sleep(for: .seconds(2)) }
                 hasOldPeaks = true
-                lastTick = Date()
                 continue
             }
             // The knob works only through the app, so it's read with every
@@ -26,21 +22,19 @@ extension MixerState {
             guard (!NSApp.isHidden && app.isMainWindowOnScreen) || app.isPanelOnScreen else {
                 hasOldPeaks = true
                 // Blank, so opening a window doesn't flash an old level.
-                if peaks != .empty { (peaks, peaksHeld) = (.empty, .empty) }
+                if peaks != .empty { peaks = .empty }
                 try? await Task.sleep(for: .milliseconds(profile.hasHardwareMonitorControls ? 100 : 500))
-                lastTick = Date()
                 continue
             }
             // The interface holds each peak until it's read.
             if hasOldPeaks { _ = try? device.readPeaks() }
             hasOldPeaks = false
-            let now = Date()
-            readMeters(device, decay: Self.decayDbPerSecond * now.timeIntervalSince(lastTick))
-            lastTick = now
+            readMeters(device)
             guard isConnected else {
                 try? await Task.sleep(for: .seconds(2))
                 continue
             }
+            let now = Date()
             if now.timeIntervalSince(lastClockRead) >= 1 {
                 lastClockRead = now
                 readClock()
@@ -51,11 +45,10 @@ extension MixerState {
         }
     }
 
-    private func readMeters(_ device: ScarlettDevice, decay: Double) {
+    private func readMeters(_ device: ScarlettDevice) {
         do {
             let reading = try device.readPeaks()
             peaks = reading
-            peaksHeld = reading.combined(with: peaksHeld) { new, old in max(new, old - decay) }
             peaksMax = reading.combined(with: peaksMax, using: max)
             if metersStale { logEvent(.info, "USB", "Meters are back") }
             metersStale = false

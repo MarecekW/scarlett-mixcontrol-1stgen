@@ -44,6 +44,8 @@ enum Palette {
     static let tabRow = RGB(grey: 30)
     static let tab = RGB(grey: 45)
 
+    /// The logo's red.
+    static let logo = RGB(0xe62e24)
     static let connected = RGB(0x4fbf6d)
     static let inactive = RGB(0x7f848a)
     static let pin = RGB(0x7db0ff)

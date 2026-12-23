@@ -22,6 +22,9 @@ final class AppController {
         page = .mixer
     }
 
+    /// The section in the Settings window.
+    var settingsSection = SettingsSection.general
+
     private static let showInDockKey   = "scarlett.app.showInDock.v1"
     private static let showInMenuBarKey = "scarlett.app.showInMenuBar.v1"
     private static let hasLaunchedKey  = "scarlett.app.hasLaunched.v1"
@@ -162,6 +165,7 @@ final class AppController {
     /// to the panel closing — so activate, then front the window, on the
     /// next turn of the run loop.
     func showSettings(_ openSettings: OpenSettingsAction) {
+        if UpdateChecker.shared.availableUpdate != nil { settingsSection = .updates }   // what the dot is about
         openSettings()
         Task { @MainActor in
             NSApp.activate(ignoringOtherApps: true)

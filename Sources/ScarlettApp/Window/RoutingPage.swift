@@ -141,7 +141,7 @@ private struct OutputRow: View {
         .frame(width: 150).frame(maxHeight: .infinity)
         .background(Palette.plate(setup.color(of: choice)).color)
 
-        if let bus = choice.sides.left?.matrixIndex ?? choice.sides.right?.matrixIndex {
+        if let bus = choice.mix {
             Button { AppController.shared.open(mix: setup.mix(of: bus), of: state) } label: { plate.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .help("Open \(setup.title(ofMix: bus)) in the mixer")

@@ -9,6 +9,7 @@ struct OutputStripView: View {
     let setup: MixerSetup
     let pair: MixerState.OutputPair
     @State private var isTyping = false
+    @Environment(\.hasCompactStrips) private var isCompact
 
     private var left: UInt16 { pair.outputs[0].wValue }
     private var outputs: [UInt16] { pair.outputs.map(\.wValue) }
@@ -31,12 +32,20 @@ struct OutputStripView: View {
             }
         } buttons: {
             if hasLevel {
-                ForEach(pair.outputs, id: \.wValue) { output in
-                    let isMuted = state.outputMuted(output.wValue), side = output.isLeft ? "L" : "R"
-                    MuteButton(title: "M\(side)", label: "\(pair.label) \(side)", isOn: isMuted,
-                               impliedBy: state.masterMuted ? "Every output is muted"
-                                   : isPanelMuted ? "Muted with the button on the interface" : nil) {
-                        state.userSetOutputMute(wValue: output.wValue, muted: !isMuted)
+                let impliedBy = state.masterMuted ? "Every output is muted"
+                    : isPanelMuted ? "Muted with the button on the interface" : nil
+                if isCompact {
+                    let isMuted = outputs.allSatisfy(state.outputMuted)
+                    MuteButton(title: "M", label: pair.label, isOn: isMuted, impliedBy: impliedBy) {
+                        outputs.forEach { state.userSetOutputMute(wValue: $0, muted: !isMuted) }
+                    }
+                    if isMonitor { dimButton }
+                } else {
+                    ForEach(pair.outputs, id: \.wValue) { output in
+                        let isMuted = state.outputMuted(output.wValue), side = output.isLeft ? "L" : "R"
+                        MuteButton(title: "M\(side)", label: "\(pair.label) \(side)", isOn: isMuted, impliedBy: impliedBy) {
+                            state.userSetOutputMute(wValue: output.wValue, muted: !isMuted)
+                        }
                     }
                 }
             }
@@ -56,7 +65,7 @@ struct OutputStripView: View {
                     level.wrappedValue = $0
                 }
             } else {
-                Text("Fixed").modifier(ReadoutFace()).help("This output has no level control")
+                Text("Fixed").modifier(ReadoutFace()).help("This output has no level of its own. Set it in the mix it plays.")
             }
             OutputPeak(state: state, pair: pair)
         } plate: {
@@ -76,8 +85,13 @@ struct OutputStripView: View {
             Button("Set Level…") { isTyping = true }
         }
         Menu("Source") { routes(choice) }
+        if let bus = choice.mix {
+            Button("Open \(setup.title(ofMix: bus))") { AppController.shared.open(mix: setup.mix(of: bus), of: state) }
+        }
         Divider()
-        Button("Hide \(pair.label)") { state.userToggleOutputPairVisible(label: pair.label) }
+        Button("Hide \(pair.label)") {
+            isCompact ? state.userToggleMenuBarOutput(label: pair.label) : state.userToggleOutputPairVisible(label: pair.label)
+        }
     }
 
     private func routes(_ choice: RouteChoice) -> some View {

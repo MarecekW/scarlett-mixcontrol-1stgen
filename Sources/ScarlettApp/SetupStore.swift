@@ -123,13 +123,15 @@ struct SetupStore {
         init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
     }
 
-    func presets() -> [ScarlettPreset] {
+    /// `skipped` counts those that can't be read.
+    func presets(skipped: inout Int) -> [ScarlettPreset] {
         let key = Key.presets.rawValue
         guard let presets = read([Readable<ScarlettPreset>].self, key, orOld: {
             read([Readable<LegacyPreset>].self, "scarlett.presets.v1")?.map { .init(value: try? $0.value?.converted()) }
         }) else { return [] }
         let readable = presets.compactMap(\.value)
-        if readable.count < presets.count, defaults.object(forKey: key) != nil { keepCopy(key) }
+        skipped = presets.count - readable.count
+        if skipped > 0, defaults.object(forKey: key) != nil { keepCopy(key) }
         return readable
     }
 

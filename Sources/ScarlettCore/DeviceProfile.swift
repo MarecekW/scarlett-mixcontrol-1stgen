@@ -382,7 +382,7 @@ extension DeviceProfile {
         productID: 0x8012,
         internalName: "Saffire6i6",
         modelName: "Scarlett 6i6",
-        isExperimental: true,
+        isExperimental: false,
         matrixInputCount: 18,
         mixBusCount: 8,
         sources: [

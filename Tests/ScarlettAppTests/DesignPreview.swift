@@ -40,6 +40,18 @@ final class DesignPreview: XCTestCase {
             try render(MainWindow(state: rig.state), size: CGSize(width: 1180, height: 540),
                        to: folder.appendingPathComponent("window-\(page).png"))
         }
+        rig.state.pinnedChannels = [0, 1, 16]
+        rig.state.selection = []
+        try render(MenuBarPanel(state: rig.state), size: CGSize(width: 480, height: 350), to: folder.appendingPathComponent("panel.png"))
+        rig.state.pinnedChannels = []
+        try render(MenuBarPanel(state: rig.state), size: CGSize(width: 400, height: 350), to: folder.appendingPathComponent("panel-empty.png"))
+        rig.state.pinnedChannels = [16]
+        for section in SettingsSection.allCases {
+            AppController.shared.settingsSection = section
+            try render(SettingsView(state: rig.state), size: CGSize(width: 600, height: 400),
+                       to: folder.appendingPathComponent("settings-\(section).png"))
+        }
+        AppController.shared.settingsSection = .general
         AppController.shared.page = .mixer
         rig.state.edit { $0.splitMix(pair: 1); $0[2, 2].isSoloed = true }
         rig.state.setMono(true, mixPair: 0)

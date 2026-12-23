@@ -41,6 +41,11 @@ extension MixerState {
         applyUSBInputs(usbInputs)
     }
 
+    func userSendAgain() {
+        resendEverything()
+        logEvent(.info, "Setup", "All settings sent to the interface again")
+    }
+
     /// Fold a stereo mix to mono for everything that plays it.
     func setMono(_ isOn: Bool, mixPair: Int) {
         guard let setup, !setup.splitMixPairs.contains(mixPair) else { return }

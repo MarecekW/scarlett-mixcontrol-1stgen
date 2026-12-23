@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Buttons in the window's bars and popovers.
 struct BarButtonStyle: ButtonStyle {
-    enum Kind { case normal, lit, danger, dangerOn }
+    enum Kind { case normal, lit, accent, danger, dangerOn }
     var kind = Kind.normal
     var fillsWidth = false
     @Environment(\.isEnabled) private var isEnabled
@@ -26,6 +26,7 @@ struct BarButtonStyle: ButtonStyle {
         switch kind {
         case .normal:   return Palette.button
         case .lit:      return Palette.lit
+        case .accent:   return Palette.logo
         case .danger:   return Palette.dangerButton
         case .dangerOn: return Palette.mute
         }
@@ -36,7 +37,7 @@ struct BarButtonStyle: ButtonStyle {
         case .normal:   return Palette.text
         case .lit:      return Palette.onLight
         case .danger:   return Palette.dangerText
-        case .dangerOn: return Palette.white
+        case .accent, .dangerOn: return Palette.white
         }
     }
 }
@@ -76,4 +77,37 @@ struct MuteAllButton: View {
             .help(state.masterMuted ? "Every output is muted. Click to unmute." : "Mute every output")
             .accessibilityAddTraits(state.masterMuted ? .isSelected : [])
     }
+}
+
+/// The app's logo with its glow.
+struct AppLogo: View {
+    let size: CGFloat
+
+    var body: some View {
+        if let logo = AppInfo.logo {
+            Image(nsImage: logo).resizable().interpolation(.high)
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+                .shadow(color: Palette.logo.color.opacity(0.45), radius: size * 0.3)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// A red dot while a newer version is available; Settings has the details.
+@MainActor
+struct UpdateDot: View {
+    var updates = UpdateChecker.shared
+
+    var body: some View {
+        if updates.availableUpdate != nil {
+            Circle().fill(Palette.meterHigh.color).frame(width: 7, height: 7)
+                .allowsHitTesting(false)
+                .accessibilityLabel("Update available")
+        }
+    }
+}
+
+extension View {
+    func updateDot() -> some View { overlay(alignment: .topTrailing) { UpdateDot().offset(x: 1, y: -1) } }
 }

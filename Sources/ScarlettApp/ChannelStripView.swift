@@ -16,6 +16,7 @@ struct ChannelStripView: View {
     var editInList: ((Int) -> Void)?
     @State private var isTyping = false
     @State private var isEditing = false
+    @Environment(\.hasCompactStrips) private var isCompact
 
     private var send: MixerSetup.Send { setup[channel, mix] }
     private var name: String { setup.title(ofChannel: channel) }
@@ -31,7 +32,12 @@ struct ChannelStripView: View {
         Strip(name: name, background: Palette.strip(color, isSilent: isSilent),
               number: setup.number(ofStrip: channel), isSelected: isSelected,
               clicked: editInList == nil ? nil : { state.clicked(channel, in: visible) }) {
-            ChannelSourceMenu(state: state, setup: setup, channel: channel)
+            if isCompact {
+                Text(setup.sourceTitle(ofChannel: channel)).font(.system(size: 10.5)).foregroundStyle(Palette.scaleText.color)
+                    .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ChannelSourceMenu(state: state, setup: setup, channel: channel)
+            }
         } tags: {
             InputSwitches(state: state, label: name, inputs: sources.compactMap(\.analogInput))
         } pan: {
@@ -52,7 +58,9 @@ struct ChannelStripView: View {
                                                        : state.toggleSolo(channel: channel, mix: mix)
             }
             .contextMenu { menus.solo }
-            PairButton(pair: MixerSetup.pairNumber(of: channel), isOn: isLinked) { state.toggleLink(channel: channel) }
+            if !isCompact {
+                PairButton(pair: MixerSetup.pairNumber(of: channel), isOn: isLinked) { state.toggleLink(channel: channel) }
+            }
         } level: {
             Fader(db: level, scale: .channel, label: name, isSilent: isSilent,
                   reset: { state.resetLevel(channel: channel, mix: mix) }, editing: state.setEditing)
@@ -66,15 +74,17 @@ struct ChannelStripView: View {
             .id(mix)   // what's being typed belongs to the mix it was started in
             SourcePeak(state: state, sources: sources)
         } plate: {
-            Button(action: clickedName) {
-                NamePlate(name: name, color: Palette.plate(color),
-                          isSelected: isSelected, isSilent: isSilent)
-            }
-            .buttonStyle(.plain)
-            .help("\(name). Click to select, double-click to edit.")
-            .contextMenu { menus.name { edit() } }
-            .popover(isPresented: $isEditing, arrowEdge: .top) {
-                ChannelEditor(state: state, setup: state.setup ?? setup, channel: channel, mix: mix, wantsName: .constant(true))
+            let plate = NamePlate(name: name, color: Palette.plate(color), isSelected: isSelected, isSilent: isSilent)
+            if isCompact {
+                plate.help(name).contextMenu { menus.name(edit: nil) }
+            } else {
+                Button(action: clickedName) { plate }
+                    .buttonStyle(.plain)
+                    .help("\(name). Click to select, double-click to edit.")
+                    .contextMenu { menus.name(edit: edit) }
+                    .popover(isPresented: $isEditing, arrowEdge: .top) {
+                        ChannelEditor(state: state, setup: state.setup ?? setup, channel: channel, mix: mix, wantsName: .constant(true))
+                    }
             }
         }
     }
@@ -137,8 +147,8 @@ struct ChannelMenus {
     }
 
     @ViewBuilder
-    func name(edit: @escaping () -> Void) -> some View {
-        Button("Name and Colour…", action: edit)
+    func name(edit: (() -> Void)?) -> some View {
+        if let edit { Button("Name and Colour…", action: edit) }
         Button(setup.isLinked(channel) ? "Unlink Stereo Pair" : "Link as Stereo Pair") { state.toggleLink(channel: channel) }
         Button(state.isPinned(channel) ? "Unpin" : "Pin") { state.togglePin(channel: channel) }
         Button("Hide") { state.setShown(false, channels: state.targets(of: channel)) }

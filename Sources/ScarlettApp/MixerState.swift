@@ -39,6 +39,29 @@ final class MixerState {
     @ObservationIgnored var sync: DeviceSync?
     var isConnected: Bool { connection == .connected }
 
+    /// The connected model, or else the last one; nil if there was none.
+    var knownProfile: DeviceProfile? {
+        switch connection {
+        case .connected:                return profile
+        case .waiting, .disconnected:   return store.lastModel
+        case .unsupported(let profile): return profile
+        case .noSoftwareMixer:          return nil
+        }
+    }
+    /// Its name, for headings.
+    var modelTitle: String {
+        if case .noSoftwareMixer(let name) = connection { return name }
+        return knownProfile?.modelName ?? "Scarlett MixControl"
+    }
+    /// Why there's nothing to control, in a word or two.
+    var notConnectedText: String {
+        switch connection {
+        case .unsupported:     return "Not supported"
+        case .noSoftwareMixer: return "No software mixer"
+        default:               return "Not connected"
+        }
+    }
+
     // MARK: - Mixer
     /// nil: this Scarlett can't report its levels and nothing was set up yet,
     /// so there's nothing to show, save or send.  Change it with `edit`.
@@ -100,8 +123,6 @@ final class MixerState {
 
     // MARK: - Meters
     var peaks: PeakReading = .empty
-    /// Falls slowly behind `peaks`.
-    var peaksHeld: PeakReading = .empty
     /// The highest since the last clear.
     var peaksMax: PeakReading = .empty
     /// The last meter read failed.
@@ -127,8 +148,10 @@ final class MixerState {
         store = SetupStore(defaults: defaults)
         self.openDevice = openDevice
         profile = store.lastModel ?? .scarlett8i6
-        presets = store.presets()
+        var skipped = 0
+        presets = store.presets(skipped: &skipped)
         frontPanelControlsMonitor = store.frontPanelControlsMonitor
+        if skipped > 0 { logEvent(.warning, "Presets", "\(skipped) saved presets can't be read and aren't shown") }
         guard autoConnect else { return }
         watchAudioDevices()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,

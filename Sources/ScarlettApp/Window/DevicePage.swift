@@ -92,20 +92,20 @@ private struct IdentityCard: View {
     let state: MixerState
 
     var body: some View {
-        let profile = state.profile, isConnected = state.isConnected
+        let profile = state.knownProfile, isConnected = state.isConnected
         Card {
-            Text(profile.modelName).font(.system(size: 14))
+            Text(state.modelTitle).font(.system(size: 14))
             Spacer(minLength: 0)
             Circle().fill((isConnected ? Palette.connected : Palette.inactive).color).frame(width: 6, height: 6)
-            Text(isConnected ? "Connected" : "Not connected").font(.system(size: 11)).fontWeight(.regular)
+            Text(isConnected ? "Connected" : state.notConnectedText).font(.system(size: 11)).fontWeight(.regular)
         } content: {
             CardRows {
                 CardRow("Generation", "1st Gen")
                 CardRow("Firmware", isConnected ? state.firmware.map(String.init) ?? "Unknown" : "—")
                 CardRow("Serial", isConnected ? state.serial ?? "Not available on this unit" : "—")
                 CardRow("Vendor", "Focusrite (0x1235)")
-                CardRow("Product", String(format: "0x%04X", profile.productID))
-                CardRow("Inputs and outputs", "\(profile.captureChannelCount) in, \(profile.physicalOutputs.count) out")
+                CardRow("Product", profile.map { String(format: "0x%04X", $0.productID) } ?? "—")
+                CardRow("Inputs and outputs", profile.map { "\($0.captureChannelCount) in, \($0.physicalOutputs.count) out" } ?? "—")
             }
         }
     }
@@ -155,7 +155,8 @@ private struct StoredSettingsCard: View {
     @State private var asksToSave = false
     @State private var asksToReset = false
     @State private var isSaving = false
-    @State private var saveFailed: Bool?
+    /// Of the last action.
+    @State private var result: (text: String, isProblem: Bool)?
 
     var body: some View {
         Card { Text("Stored settings") } content: {
@@ -165,17 +166,22 @@ private struct StoredSettingsCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Button(isSaving ? "Saving…" : "Save to interface") { asksToSave = true }
                     .disabled(isSaving)
-                if let saveFailed {
-                    Text(saveFailed ? "Saving failed. The event log says why." : "Saved")
-                        .font(.system(size: 11)).foregroundStyle((saveFailed ? Palette.meterHigh : Palette.connected).color)
+                Button("Load from interface") {
+                    result = state.userLoadFromDevice() ? ("Reloaded", false) : ("Couldn't load. See the event log.", true)
                 }
-                Button("Load from interface") { state.userLoadFromDevice() }
                     .help("Read again what other software or a restart changed. The event log says what this model can report.")
-                Button("Send settings again") { state.resendEverything() }
+                Button("Send settings again") {
+                    state.userSendAgain()
+                    result = ("Sent", false)
+                }
                     .disabled(state.setup == nil)
                     .help("If other software changed the interface")
                 Button("Reset routing and mixer") { asksToReset = true }
                     .buttonStyle(BarButtonStyle(kind: .danger, fillsWidth: true))
+                if let result {
+                    Text(result.text).font(.system(size: 11))
+                        .foregroundStyle((result.isProblem ? Palette.meterHigh : Palette.connected).color)
+                }
             }
             .buttonStyle(BarButtonStyle(fillsWidth: true))
             .padding(12)
@@ -184,7 +190,8 @@ private struct StoredSettingsCard: View {
         .confirmationDialog("Save to the interface?", isPresented: $asksToSave) {
             Button("Save", action: save)
         } message: {
-            Text("The interface starts up with these settings from then on, instead of those stored in it now.\(warning)")
+            Text("The interface starts up with these settings from then on, instead of those stored in it now. "
+                 + "Its memory wears a little with every save, so there's no need to save each change.\(warning)")
         }
         .confirmationDialog("Reset routing and mixer?", isPresented: $asksToReset) {
             Button("Reset", role: .destructive) { state.userLoadStandardSetup() }
@@ -205,9 +212,9 @@ private struct StoredSettingsCard: View {
 
     private func save() {
         isSaving = true
-        saveFailed = nil
+        result = nil
         Task {
-            saveFailed = await !state.saveToFlash()
+            result = await state.saveToFlash() ? ("Saved", false) : ("Saving failed. See the event log.", true)
             isSaving = false
         }
     }

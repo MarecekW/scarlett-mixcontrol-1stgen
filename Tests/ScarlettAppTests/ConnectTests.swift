@@ -225,4 +225,16 @@ final class ConnectTests: XCTestCase {
         let savedAgain = await rig.state.saveToFlash()
         XCTAssertFalse(savedAgain)
     }
+
+    func testHeadingsNameTheModelThatIsThere() {
+        let rig = TestRig(.scarlett18i8, reads: .real), state = rig.state
+        XCTAssertEqual(state.modelTitle, "Scarlett MixControl")
+        rig.connect()
+        XCTAssertEqual(state.modelTitle, "Scarlett 18i8")
+        state.disconnect(.waiting)
+        XCTAssertEqual(state.modelTitle, "Scarlett 18i8")
+        state.disconnect(.noSoftwareMixer("Scarlett 2i4"))
+        XCTAssertEqual(state.modelTitle, "Scarlett 2i4")
+        XCTAssertEqual(state.notConnectedText, "No software mixer")
+    }
 }

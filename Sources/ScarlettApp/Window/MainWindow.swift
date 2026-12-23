@@ -85,7 +85,7 @@ private struct TitleBar: View {
             HStack(spacing: 6) {
                 Circle().fill(color.color).frame(width: 6, height: 6)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(state.profile.modelName).font(.system(size: 12.5, weight: .semibold))
+                    Text(state.modelTitle).font(.system(size: 12.5, weight: .semibold))
                     Text(detail).font(.system(size: 10))
                         .foregroundStyle((state.isConnected && !state.syncLocked ? color : Palette.secondaryText).color)
                 }
@@ -99,7 +99,7 @@ private struct TitleBar: View {
     }
 
     private var statusText: (RGB, String) {
-        guard state.isConnected else { return (Palette.inactive, "Not connected") }
+        guard state.isConnected else { return (Palette.inactive, state.notConnectedText) }
         guard state.syncLocked else { return (Palette.meterMid, "No clock lock") }
         let clock = state.clock == .internalClock ? "internal" : state.clock.displayName
         return (Palette.connected, "\(MixerState.title(ofSampleRate: state.sampleRate)), \(clock) clock")
@@ -176,13 +176,14 @@ private struct StatusMessage: View {
     var body: some View {
         let (title, text) = message
         VStack(spacing: 12) {
+            AppLogo(size: 72).padding(.bottom, 6)
             Text(title).font(.system(size: 17, weight: .semibold))
             Text(text).font(.system(size: 13)).foregroundStyle(Palette.secondaryText.color)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 if state.isConnected {
                     Button("Set up now") { state.userCompleteFirstLaunch(applyDefaults: true) }
-                        .buttonStyle(BarButtonStyle(kind: .lit))
+                        .buttonStyle(BarButtonStyle(kind: .accent))
                     if state.showFirstLaunchPrompt {
                         Button("Leave as it is") { state.userCompleteFirstLaunch(applyDefaults: false) }
                             .buttonStyle(BarButtonStyle())

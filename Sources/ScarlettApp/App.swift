@@ -95,7 +95,7 @@ struct ScarlettApp: App {
 
         // Cmd+, — also opened from the menu bar panel's gear menu.
         Settings {
-            SettingsView()
+            SettingsView(state: state)
         }
 
         // Can be hidden in Settings, but never together with the Dock

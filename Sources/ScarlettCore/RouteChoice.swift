@@ -23,6 +23,11 @@ public enum RouteChoice: Hashable, Sendable {
     }
 }
 
+extension RouteChoice {
+    /// A mix it plays on either side, by bus.
+    public var mix: Int? { sides.left?.matrixIndex ?? sides.right?.matrixIndex }
+}
+
 extension SignalSource {
     /// The same signal as something an output or meter can name.
     public var bus: MixBus { MixBus(rawValue: rawValue) ?? .off }
