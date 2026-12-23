@@ -155,6 +155,10 @@ struct ChannelMenus {
         if edit != nil { Button("Hide") { state.setShown(false, channels: state.targets(of: channel)) } }
         Divider()
         Button("Reset Channel") { state.resetChannel(channel) }
+        if edit != nil {
+            let count = state.targets(of: channel).count
+            Button(count > 1 ? "Remove \(count) Channels" : "Remove Channel") { state.removeChannels(channel) }
+        }
     }
 
     private func copyMenu(_ title: String, _ mixes: [Int],
@@ -183,7 +187,6 @@ private struct ChannelSourceMenu: View {
             Picker("Source", selection: Binding { current } set: { new in
                 state.setStripSource(new, channel: channel)
             }) {
-                Text("Off").tag(SignalSource.off)
                 if setup.isLinked(channel) {
                     ForEach(SignalSource.stereoPairs(in: available)) { Text($0.name).tag($0.left) }
                 } else {
@@ -191,6 +194,8 @@ private struct ChannelSourceMenu: View {
                 }
             }
             .pickerStyle(.inline).labelsHidden()
+            Divider()
+            Button("Remove Channel") { state.edit { $0.removeStrip(channel) } }
         }
     }
 }

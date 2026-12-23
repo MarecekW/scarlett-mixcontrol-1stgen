@@ -258,13 +258,35 @@ final class EditingTests: XCTestCase {
         let rig = TestRig(.scarlett18i6, reads: .real)
         rig.usb.preset(MixerSetup.standard(for: .scarlett18i6).image(for: .scarlett18i6))
         rig.connect()
-        XCTAssertEqual(rig.state.otherStrips, rig.state.setup?.strips)
+        XCTAssertEqual(rig.state.otherStrips.sorted(), rig.state.setup?.strips)
     }
 
-    func testAStripStaysInViewWhenItsSourceIsTurnedOff() {
+    func testStripsStayInViewWhenTheirSourcesChange() {
         let state = connected().state
-        state.setStripSource(.off, channel: 3)
+        state.setStripSource(.spdif1, channel: 3)
         XCTAssertTrue(state.isShown(3))
+        state.setStripSource(.spdif1, channel: 4)   // swaps them
+        XCTAssertEqual(state.setup?.channels[3].source, .analog5)
+        state.setStripSource(.analog5, channel: 4)
+        XCTAssertEqual(state.otherStrips.sorted(), Array(0..<8) + [16])
+    }
+
+    func testAddingAndRemovingAChannel() {
+        let rig = connected(), state = rig.state
+        state.togglePin(channel: 8)   // left over from an earlier channel there
+        XCTAssertEqual(state.addChannel(.daw3, isStereo: true), 8)
+        XCTAssertEqual(state.selection, [8])
+        XCTAssertEqual(state.otherStrips, Array(0..<8) + [16, 8])   // by source: DAW 1+2 first
+        XCTAssertNil(state.addChannel(.daw4, isStereo: false))      // in use
+        rig.assertHolds(state.setup)
+
+        state.removeChannels(8)
+        XCTAssertEqual(state.selection, [])
+        XCTAssertFalse(state.isShown(8))
+        rig.assertHolds(state.setup)
+        state.undo()
+        XCTAssertTrue(state.isShown(8))
+        XCTAssertEqual(state.setup?.sources(ofStrip: 8), [.daw3, .daw4])
     }
 
     func testLinkedPairsAreShownAndPinnedTogether() {
@@ -311,8 +333,8 @@ final class EditingTests: XCTestCase {
 
     func testStripGroups() {
         let groups = connected().state.stripGroups
-        XCTAssertEqual(groups.map(\.title), ["Analog", "DAW", "Unused"])
-        XCTAssertEqual(groups.flatMap(\.strips), Array(0..<8) + [16] + Array(8..<16))
+        XCTAssertEqual(groups.map(\.title), ["Analog", "DAW"])
+        XCTAssertEqual(groups.flatMap(\.strips), Array(0..<8) + [16])
     }
 
     func testOutputsStayInViewAndChannelsGetTheRest() {

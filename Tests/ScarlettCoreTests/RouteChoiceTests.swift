@@ -38,7 +38,7 @@ final class RouteChoiceTests: XCTestCase {
         XCTAssertEqual([0, 8, 17].map(setup.title(ofChannel:)), ["Analog 1", "Ch 9", "DAW 1+2"])
         setup.setStripSource(.analog3, channel: 16)
         XCTAssertEqual(setup.sources(ofStrip: 17), [.analog3, .analog4])
-        XCTAssertEqual(setup.channels[2].source, .off)
+        XCTAssertEqual(setup.channels[2...3].map(\.source), [.daw1, .daw2])   // swapped
         setup.channels[16].name = "Drums"
         XCTAssertEqual(setup.title(ofChannel: 17), "Drums")
     }

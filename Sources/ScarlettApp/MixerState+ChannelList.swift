@@ -4,9 +4,9 @@ import ScarlettCore
 /// Kept for each channel, and a linked pair is on show, or pinned, if either
 /// side is: links also change with undo and presets.
 extension MixerState {
-    /// As chosen; otherwise analog inputs and playback.
+    /// As chosen; otherwise analog inputs and playback.  Never a free channel.
     func isShown(_ channel: Int) -> Bool {
-        guard let setup else { return false }
+        guard let setup, setup.sources(ofStrip: channel).contains(where: { $0 != .off }) else { return false }
         return setup.channels(ofStrip: channel).contains {
             let source = setup.channels[$0].source
             return shownChannels[$0] ?? (source.isPlayback || source.analogInput != nil)
@@ -17,7 +17,7 @@ extension MixerState {
     /// interface: every channel in use is in view, so nothing sounds unseen.
     func showUsedChannels() {
         guard let setup else { return }
-        setShown(true, channels: setup.strips.filter { setup.sources(ofStrip: $0).contains { $0 != .off } })
+        setShown(true, channels: setup.usedStrips)
     }
 
     func isPinned(_ channel: Int) -> Bool { !pinnedChannels.isDisjoint(with: sides(of: [channel])) }
@@ -25,8 +25,8 @@ extension MixerState {
     private func sides(of strips: [Int]) -> [Int] { strips.flatMap { setup?.channels(ofStrip: $0) ?? [$0] } }
 
     /// Strips on show, in the order they're drawn: pinned ones first.
-    var pinnedStrips: [Int] { (setup?.strips ?? []).filter { isShown($0) && isPinned($0) } }
-    var otherStrips: [Int] { (setup?.strips ?? []).filter { isShown($0) && !isPinned($0) } }
+    var pinnedStrips: [Int] { (setup?.usedStrips ?? []).filter { isShown($0) && isPinned($0) } }
+    var otherStrips: [Int] { (setup?.usedStrips ?? []).filter { isShown($0) && !isPinned($0) } }
 
     func setShown(_ isShown: Bool, channels: [Int]) {
         for channel in sides(of: channels) { shownChannels[channel] = isShown }
@@ -45,10 +45,33 @@ extension MixerState {
         store.save(pinnedChannels: pinnedChannels, for: profile)
     }
 
-    /// Feed a strip.  It stays in view, whatever the source.
+    /// Feed a strip.  Whatever the source, it stays in view, and so does one
+    /// it swaps sources with.
     func setStripSource(_ source: SignalSource, channel: Int) {
-        setShown(true, channels: [channel])
+        setShown(true, channels: pinnedStrips + otherStrips + [channel])
         edit { $0.setStripSource(source, channel: channel) }
+    }
+
+    // MARK: - Adding and removing
+
+    /// Returns the new strip, already selected.
+    @discardableResult
+    func addChannel(_ source: SignalSource, isStereo: Bool) -> Int? {
+        var added: Int?
+        edit { added = $0.addStrip(source, isStereo: isStereo) }
+        guard let added else { return nil }
+        // Whatever was there before may have been pinned.
+        pinnedChannels.subtract(sides(of: [added]))
+        store.save(pinnedChannels: pinnedChannels, for: profile)
+        setShown(true, channels: [added])
+        select(only: added)
+        return added
+    }
+
+    func removeChannels(_ channel: Int) {
+        let channels = targets(of: channel)
+        edit { setup in channels.forEach { setup.removeStrip($0) } }
+        selection.subtract(channels)
     }
 
     /// A strip that isn't on show silences others in a mix.
@@ -59,26 +82,18 @@ extension MixerState {
 
     struct StripGroup: Identifiable {
         let title: String
-        var strips: [Int]
+        let strips: [Int]
         var id: String { title }
     }
 
-    /// All strips by kind of source: "Analog", "DAW", … and "Unused" last.
+    /// Strips by kind of source: "Analog", "DAW", …
     var stripGroups: [StripGroup] {
         guard let setup else { return [] }
-        var groups: [StripGroup] = [], unused = StripGroup(title: "Unused", strips: [])
-        for strip in setup.strips {
-            guard let source = setup.sources(ofStrip: strip).first(where: { $0 != .off }) else {
-                unused.strips.append(strip)
-                continue
+        return SignalSource.kinds.compactMap { kind in
+            let strips = setup.usedStrips.filter {
+                setup.sources(ofStrip: $0).first { $0 != .off }.map(kind.sources.contains) == true
             }
-            let kind = source.displayName.split(separator: " ").dropLast().joined(separator: " ")
-            if let index = groups.firstIndex(where: { $0.title == kind }) {
-                groups[index].strips.append(strip)
-            } else {
-                groups.append(StripGroup(title: kind, strips: [strip]))
-            }
+            return strips.isEmpty ? nil : StripGroup(title: kind.name, strips: strips)
         }
-        return unused.strips.isEmpty ? groups : groups + [unused]
     }
 }

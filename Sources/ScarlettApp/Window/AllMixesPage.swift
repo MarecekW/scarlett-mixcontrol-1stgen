@@ -11,7 +11,7 @@ struct AllMixesPage: View {
     private static let nameWidth: CGFloat = 170
 
     var body: some View {
-        let strips = setup.strips.filter(state.isShown)
+        let strips = setup.usedStrips.filter(state.isShown)
         VStack(spacing: 1) {
             HStack(spacing: 1) {
                 Color.clear.frame(width: Self.nameWidth)

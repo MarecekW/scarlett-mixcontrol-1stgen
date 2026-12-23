@@ -192,4 +192,35 @@ final class MixerSetupTests: XCTestCase {
         let send = try JSONDecoder().decode(MixerSetup.Send.self, from: Data("{\"level\":-5}".utf8))
         XCTAssertEqual(send, .init(level: -5))
     }
+
+    func testAddingStripsUntilTheMixerIsFull() {
+        var setup = MixerSetup.standard(for: .scarlett18i8)
+        XCTAssertEqual(setup.addStrip(.spdif1, isStereo: false), 8)
+        XCTAssertEqual(setup.addStrip(.daw3, isStereo: true), 10)
+        XCTAssertEqual(setup.addStrip(.spdif2, isStereo: false), 9)   // beside the other single one
+        XCTAssertEqual(setup.addStrip(.adat1, isStereo: true), 12)
+        XCTAssertEqual(setup.addStrip(.adat3, isStereo: false), 14)
+        XCTAssertNil(setup.addStrip(.adat5, isStereo: true))          // only one channel left
+        XCTAssertEqual(setup.addStrip(.adat5, isStereo: false), 15)
+        XCTAssertNil(setup.addStrip(.adat6, isStereo: false))
+        XCTAssertTrue(setup.isValid(for: .scarlett18i8))
+        XCTAssertEqual(setup.usedStrips, Array(0..<8) + [8, 9, 12, 14, 15, 16, 10])
+    }
+
+    func testANewStripHasNothingOfAnOlderOne() {
+        var setup = MixerSetup.standard(for: .scarlett18i8)
+        setup.channels[16].name = "Mac"
+        setup[16, 0].level = -20
+        setup[16, 0].isSoloed = true
+        setup.removeStrip(17)
+        XCTAssertFalse(setup.hasSolo(inMix: 0))
+        XCTAssertFalse(setup.isLinked(16))
+        for channel in 8..<16 { setup.setSource(SignalSource.kinds[2].sources[channel - 8], channel: channel) }
+        XCTAssertEqual(setup.addStrip(.daw1, isStereo: true), 16)
+        XCTAssertEqual(setup, {
+            var full = MixerSetup.standard(for: .scarlett18i8)
+            for channel in 8..<16 { full.setSource(SignalSource.kinds[2].sources[channel - 8], channel: channel) }
+            return full
+        }())
+    }
 }

@@ -24,6 +24,11 @@ extension MixerState {
         select(channel: channel, adding: keys.contains(.command), through: keys.contains(.shift), in: visible)
     }
 
+    func select(only channel: Int) {
+        selection = [channel]
+        selectionAnchor = channel
+    }
+
     func clearSelection() {
         selection = []
         selectionAnchor = nil

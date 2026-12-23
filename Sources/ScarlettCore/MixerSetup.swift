@@ -294,11 +294,67 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         return true
     }
 
-    /// Feed a strip.  For a linked pair `source` is the left one of two.
+    /// Feed a strip.  For a linked pair `source` is the left one of two.  A
+    /// channel that had it gets what this one had, so none ends up empty.
     public mutating func setStripSource(_ source: SignalSource, channel: Int) {
-        let left = strip(of: channel)
-        setSource(source, channel: left)
-        if isLinked(channel) { setSource(source.stereoRightPartner ?? .off, channel: left + 1) }
+        swapSource(source, channel: strip(of: channel))
+        if isLinked(channel) { swapSource(source.stereoRightPartner ?? .off, channel: strip(of: channel) + 1) }
+    }
+
+    private mutating func swapSource(_ source: SignalSource, channel: Int) {
+        let old = channels[channel].source
+        let other = source == .off ? nil : channels.firstIndex { $0.source == source }
+        channels[channel].source = source
+        if let other, other != channel { channels[other].source = old }
+    }
+
+    // MARK: - Adding and removing
+
+    /// Strips with a source, sorted by it.  The others are free channels.
+    public var usedStrips: [Int] {
+        let order = SignalSource.kinds.flatMap(\.sources)
+        return strips.compactMap { strip in
+            sources(ofStrip: strip).compactMap(order.firstIndex).min().map { (strip, $0) }
+        }
+        .sorted { $0.1 < $1.1 }.map(\.0)
+    }
+
+    public func isInUse(_ source: SignalSource) -> Bool { channels.contains { $0.source == source } }
+
+    /// Where a new strip goes: two free channels that can be linked, or one,
+    /// if possible beside one in use, to keep pairs free.
+    public func freeChannel(isStereo: Bool) -> Int? {
+        func isFree(_ channel: Int) -> Bool { channels[channel].source == .off && !(isLinked(channel) && !isPairFree(channel)) }
+        func isPairFree(_ channel: Int) -> Bool {
+            let left = Self.leftOfPair(channel)
+            return channels[left].source == .off && channels[left + 1].source == .off
+        }
+        if isStereo { return channels.indices.first { $0.isMultiple(of: 2) && isPairFree($0) } }
+        return channels.indices.first { isFree($0) && !isPairFree($0) } ?? channels.indices.first(where: isFree)
+    }
+
+    /// A new strip for a source, or for the stereo pair it's the left one of,
+    /// at 0 dB in every mix.  nil if there's no free channel.
+    public mutating func addStrip(_ source: SignalSource, isStereo: Bool) -> Int? {
+        let sources = isStereo ? [source, source.stereoRightPartner ?? .off] : [source]
+        guard !sources.contains(where: { $0 == .off || isInUse($0) }), let channel = freeChannel(isStereo: isStereo) else { return nil }
+        linkedChannels.remove(Self.leftOfPair(channel))
+        for (offset, source) in sources.enumerated() {
+            clear(channel + offset)
+            channels[channel + offset].source = source
+        }
+        if isStereo { linkedChannels.insert(channel) }
+        return channel
+    }
+
+    public mutating func removeStrip(_ channel: Int) {
+        let removed = channels(ofStrip: channel)
+        linkedChannels.remove(removed[0])
+        removed.forEach { clear($0) }
+    }
+
+    private mutating func clear(_ channel: Int) {
+        channels[channel] = Channel(sends: Array(repeating: Send(), count: mixes.count))
     }
 
     /// One source, or both of a linked pair.

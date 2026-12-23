@@ -22,6 +22,9 @@ struct ChannelList: View {
                         heading(group)
                         ForEach(group.strips, id: \.self) { row($0) }
                     }
+                    AddChannelMenu(setup: setup, profile: state.profile) { source, isStereo in
+                        channelToRename = state.addChannel(source, isStereo: isStereo)
+                    }
                 }
             }
             if let channel = state.selection.min() {
@@ -76,6 +79,67 @@ struct ChannelList: View {
         .padding(.trailing, 6).frame(height: 23)
         .background { if isSelected { Palette.selectedRow.color } }
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.window.color).frame(height: 1) }
+        .contextMenu {
+            ChannelMenus(state: state, setup: setup, channel: channel, mix: mix).name {
+                state.select(only: channel)
+                channelToRename = channel
+            }
+        }
+    }
+}
+
+/// The inputs that aren't in the mixer yet, by kind.
+private struct AddChannelMenu: View {
+    let setup: MixerSetup
+    let profile: DeviceProfile
+    let add: (_ source: SignalSource, _ isStereo: Bool) -> Void
+
+    var body: some View {
+        let isFull = setup.freeChannel(isStereo: false) == nil
+        let available = profile.matrixChannelSources.map { profile.signalSource(fromWireByte: $0.byte) }
+        Menu {
+            ForEach(SignalSource.kinds, id: \.name) { kind in
+                let sources = kind.sources.filter(available.contains)
+                if !sources.isEmpty {
+                    Menu(kind.name) {
+                        // What's usual for the kind first.
+                        if kind.name == "Analog" {
+                            single(sources)
+                            Divider()
+                            Menu("Stereo Pair") { pairs(sources) }
+                        } else {
+                            pairs(sources)
+                            Divider()
+                            Menu("One Side") { single(sources) }
+                        }
+                    }
+                    .disabled(sources.allSatisfy(setup.isInUse))
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if !isFull { Image(systemName: "plus").accessibilityHidden(true) }
+                Text(isFull ? "All \(setup.channels.count) mixer channels are in use" : "Add channel")
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle((isFull ? Palette.inactive : Palette.text).color)
+            .padding(.leading, 11).frame(height: 27).contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .disabled(isFull)
+    }
+
+    private func single(_ sources: [SignalSource]) -> some View {
+        ForEach(sources) { source in
+            Button(source.displayName) { add(source, false) }.disabled(setup.isInUse(source))
+        }
+    }
+
+    private func pairs(_ sources: [SignalSource]) -> some View {
+        ForEach(SignalSource.stereoPairs(in: sources)) { pair in
+            Button(pair.name) { add(pair.left, true) }
+                .disabled(setup.isInUse(pair.left) || setup.isInUse(pair.right) || setup.freeChannel(isStereo: true) == nil)
+        }
     }
 }
 

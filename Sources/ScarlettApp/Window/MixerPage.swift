@@ -57,7 +57,8 @@ struct MixerPage: View {
                         StripArea(width: widths.pinned) { Text("Pinned") } strips: { channels(pinned, visible: pinned + others) }
                     }
                     if others.isEmpty, pinned.isEmpty {
-                        Text("Every channel is hidden. Show some in the channel list.").padding(20)
+                        Text(setup.usedStrips.isEmpty ? "No channels yet. Add some in the channel list."
+                             : "Every channel is hidden. Show some in the channel list.").padding(20)
                     }
                     if !others.isEmpty {
                         StripArea(width: widths.channels) { Text("Channels") } strips: { channels(others, visible: pinned + others) }
