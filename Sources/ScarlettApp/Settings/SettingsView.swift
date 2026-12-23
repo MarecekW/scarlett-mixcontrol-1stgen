@@ -140,11 +140,12 @@ private struct MenuBarSettings: View {
             }
             Section {
                 Toggle("Pinned channels", isOn: $showsPinned)
-                ForEach(state.menuBarEligibleGroups, id: \.label) { pair in
-                    Toggle(pair.label, isOn: Binding { state.menuBarPairLabels.contains(pair.label) } set: { _ in
-                        state.userToggleMenuBarOutput(label: pair.label)
-                    })
-                    .disabled(!state.isConnected)
+                if state.isConnected {
+                    ForEach(state.menuBarEligibleGroups, id: \.label) { pair in
+                        Toggle(pair.label, isOn: Binding { state.menuBarPairLabels.contains(pair.label) } set: { _ in
+                            state.userToggleMenuBarOutput(label: pair.label)
+                        })
+                    }
                 }
             } header: {
                 Text("Show in the menu bar panel")

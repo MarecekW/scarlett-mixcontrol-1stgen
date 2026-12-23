@@ -56,7 +56,7 @@ public struct DeviceProfile: Sendable, Equatable {
     public let physicalOutputs: [PhysicalOutput]
 
     // ---- USB capture (DAW input) destinations -------------------------
-    /// Number of USB capture channels (the destinations of `setCaptureRoute`).
+    /// Number of USB capture channels.
     /// The 8i6 has 6 + 2 loopback.
     public let captureChannelCount: Int
     public let loopbackChannelCount: Int
@@ -166,11 +166,6 @@ extension DeviceProfile {
     public static let mixerlessModels: [(productID: UInt16, modelName: String)] = [
         (0x8200, "Scarlett 2i4"),   // confirmed on hardware (ioreg idProduct 33280)
     ]
-
-    /// Model name for a recognised mixer-less 1st-gen Scarlett PID.
-    public static func mixerlessModelName(forProductID pid: UInt16) -> String? {
-        mixerlessModels.first(where: { $0.productID == pid })?.modelName
-    }
 
     /// Look up a profile by PID.  Returns nil for unknown devices.
     public static func forProductID(_ pid: UInt16) -> DeviceProfile? {

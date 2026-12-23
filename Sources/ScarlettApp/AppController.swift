@@ -149,6 +149,8 @@ final class AppController {
         panelWindow = win
     }
 
+    func isPanel(_ window: Any?) -> Bool { panelWindow != nil && window as? NSWindow === panelWindow }
+
     /// The menu bar panel is open — its meters are worth polling.
     var isPanelOnScreen: Bool {
         panelWindow?.isVisible ?? false

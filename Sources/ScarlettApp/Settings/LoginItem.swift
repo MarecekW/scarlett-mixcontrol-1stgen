@@ -11,7 +11,7 @@ final class LoginItem {
     private var error: String?
 
     /// Login items need a real app bundle; `swift run` has none.
-    static var isAvailable: Bool { Bundle.main.bundleURL.pathExtension == "app" }
+    static var isAvailable: Bool { AppInfo.isBundled }
 
     // No status read here: `@State`'s initial value is built every time the
     // App's `body` builds `SettingsView`, and the read is a blocking XPC

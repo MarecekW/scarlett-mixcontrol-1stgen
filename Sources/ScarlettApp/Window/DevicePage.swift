@@ -161,8 +161,8 @@ private struct StoredSettingsCard: View {
     @State private var asksToLoad = false
     @State private var asksToReset = false
     @State private var isSaving = false
-    /// Of the last action.
-    @State private var result: (text: String, isProblem: Bool)?
+    /// Of the last action, shown until the setup is changed.
+    @State private var result: (text: String, isProblem: Bool, setup: MixerSetup?)?
 
     var body: some View {
         Card { Text("Stored settings") } content: {
@@ -174,13 +174,13 @@ private struct StoredSettingsCard: View {
                     .help("Read again what other software or a restart changed. The event log says what this model can report.")
                 Button("Send settings again") {
                     state.userSendAgain()
-                    result = ("Sent", false)
+                    show("Sent")
                 }
                     .disabled(state.setup == nil)
                     .help("Mixer, routing and USB inputs, if other software changed them")
                 Button("Reset routing and mixer") { asksToReset = true }
                     .buttonStyle(BarButtonStyle(kind: .danger, fillsWidth: true))
-                if let result {
+                if let result, result.setup == state.setup {
                     Text(result.text).font(.system(size: 11))
                         .foregroundStyle((result.isProblem ? Palette.meterHigh : Palette.connected).color)
                 }
@@ -201,7 +201,6 @@ private struct StoredSettingsCard: View {
             Text("What other software or a restart changed is read again. If this model can report its mixer and "
                  + "routing, they replace the ones here. You can't undo this.")
         }
-        .onChange(of: state.setup) { result = nil }
         .onChange(of: state.connection) { result = nil }
         .confirmationDialog("Reset routing and mixer?", isPresented: $asksToReset) {
             Button("Reset", role: .destructive) { state.userLoadStandardSetup() }
@@ -216,8 +215,8 @@ private struct StoredSettingsCard: View {
     private var warning: String {
         var warnings: [String] = []
         if state.masterMuted { warnings.append("Every output is muted now, and is stored muted.") }
-        else if state.frontPanelMutes { warnings.append("Monitor is muted on the front panel, and is stored silent.") }
-        else if state.outputMutes.values.contains(true) { warnings.append("Some outputs are muted now, and are stored muted.") }
+        if state.frontPanelMutes { warnings.append("Monitor is muted on the front panel, and is stored silent.") }
+        if !state.masterMuted, state.outputMutes.values.contains(true) { warnings.append("Some outputs are muted now, and are stored muted.") }
         if !state.monoMixPairs.isEmpty { warnings.append("Mono is on, and is stored too.") }
         if !state.frontPanelMutes, state.dimEnabled || state.frontPanelDims {
             warnings.append("Dim is on, so Monitor is stored \(Int(MixerState.dimDb)) dB lower.")
@@ -226,19 +225,19 @@ private struct StoredSettingsCard: View {
     }
 
     private func load() {
-        let isLoaded = state.userLoadFromDevice()
-        // After the change of setup has cleared the last result.
-        Task { result = isLoaded ? ("Reloaded", false) : ("Couldn't load. See the event log.", true) }
+        state.userLoadFromDevice() ? show("Reloaded") : show("Couldn't load. See the event log.", isProblem: true)
     }
 
     private func save() {
         isSaving = true
         result = nil
         Task {
-            result = await state.saveToFlash() ? ("Saved", false) : ("Saving failed. See the event log.", true)
+            await state.saveToFlash() ? show("Saved") : show("Saving failed. See the event log.", isProblem: true)
             isSaving = false
         }
     }
+
+    private func show(_ text: String, isProblem: Bool = false) { result = (text, isProblem, state.setup) }
 }
 
 // MARK: - How it's connected

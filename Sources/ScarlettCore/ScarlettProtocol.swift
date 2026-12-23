@@ -104,15 +104,6 @@ public enum SignalSource: UInt8, CaseIterable, Identifiable, Hashable, Sendable 
     public static func fromDisplayName(_ name: String) -> SignalSource? {
         allCases.first { $0.displayName == name }
     }
-
-    /// Useful sources on a real 8i6 — drops the DAW 7-12 slots that aren't
-    /// wired to USB output streams (selecting one produces silence).
-    public static let availableOn8i6: [SignalSource] = [
-        .off,
-        .daw1, .daw2, .daw3, .daw4, .daw5, .daw6,
-        .analog1, .analog2, .analog3, .analog4,
-        .spdif1, .spdif2,
-    ]
 }
 
 /// Sources for the router — superset of SignalSource plus the 6 matrix-mixer outputs.
@@ -216,18 +207,6 @@ public enum MixBus: UInt8, CaseIterable, Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Useful sources on a 1st-gen Scarlett 8i6.
-    public static let availableOn8i6: [MixBus] = [
-        .off,
-        .daw1, .daw2, .daw3, .daw4, .daw5, .daw6,
-        .analog1, .analog2, .analog3, .analog4,
-        .spdif1, .spdif2,
-        .m1, .m2, .m3, .m4, .m5, .m6,
-    ]
-
-    /// Just the 6 matrix-output buses (M1..M6), in order.
-    public static let matrixOutputs: [MixBus] = [.m1, .m2, .m3, .m4, .m5, .m6]
-
     /// Index into the matrix (0..n-1) for mix-bus outputs. nil for non-matrix cases.
     public var matrixIndex: Int? {
         switch self {
@@ -235,19 +214,6 @@ public enum MixBus: UInt8, CaseIterable, Identifiable, Hashable, Sendable {
         case .m5: return 4; case .m6: return 5; case .m7: return 6; case .m8: return 7
         default:  return nil
         }
-    }
-
-    /// Which stereo pair this mix bus belongs to: 0 = M1+M2, 1 = M3+M4,
-    /// 2 = M5+M6. nil for non-matrix buses.
-    public var stereoPairIndex: Int? {
-        guard let idx = matrixIndex else { return nil }
-        return idx / 2
-    }
-
-    /// True for the left side of a stereo pair (M1, M3, M5).
-    public var isLeftOfPair: Bool {
-        guard let idx = matrixIndex else { return false }
-        return idx % 2 == 0
     }
 }
 
@@ -541,29 +507,6 @@ extension ScarlettDevice {
     /// Connect a source to one of the 6 physical output routes on the 8i6.
     public func setRouteSource(_ route: Route, from source: MixBus) throws {
         try setRouteSource(wValue: route.rawValue, from: source)
-    }
-
-    /// Connect a source to one of the USB capture channels — i.e. what the
-    /// DAW sees when it reads input N from the device.  The 8i6 exposes 6
-    /// capture channels indexed 0..5; channels 6..7 are addressable for
-    /// loopback purposes on devices that support it (the 8i6 doesn't
-    /// surface them as DAW inputs but the protocol accepts the writes).
-    ///
-    /// `wIndex=0x3400` — the same byte x42's `scarlettmixer.py` labels
-    /// "?? clear assignments, disconnect matrix I/O ??" in `factory_reset`.
-    /// Disassembling MixControl's `routeChannel` showed this is actually
-    /// the third routing dimension (alongside `0x3200` matrix-source and
-    /// `0x3300` physical-output routes): it sets what gets sent back to
-    /// the host as a DAW input.
-    public func setCaptureRoute(channel: Int, from source: MixBus) throws {
-        let maxCh = profile.usbInputCount - 1
-        guard (0...maxCh).contains(channel) else {
-            throw ScarlettError.invalidArgument("capture channel must be 0..\(maxCh)")
-        }
-        guard let byte = profile.supportedWireByte(for: source) else {
-            throw ScarlettError.invalidArgument("\(source.displayName) is not supported by \(profile.displayName)")
-        }
-        try write(.usbInput(channel), [byte, 0x00])
     }
 
     // ---- Reads (GET_CUR) --------------------------------------------------

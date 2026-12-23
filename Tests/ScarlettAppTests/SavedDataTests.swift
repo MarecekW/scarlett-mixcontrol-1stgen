@@ -97,9 +97,9 @@ final class SavedDataTests: XCTestCase {
         let good = ScarlettPreset(name: "Good", setup: .standard(for: .scarlett18i8))
         let data = try JSONEncoder().encode(good)
         rig.defaults.set(Data("[{\"name\":\"Broken\"},".utf8) + data + Data("]".utf8), forKey: "scarlett.presets.v3")
-        var skipped = 0
-        XCTAssertEqual(SetupStore(defaults: rig.defaults).presets(skipped: &skipped), [good])
-        XCTAssertEqual(skipped, 1)
+        let saved = SetupStore(defaults: rig.defaults).presets()
+        XCTAssertEqual(saved.readable, [good])
+        XCTAssertEqual(saved.skipped, 1)
     }
 
     func testAnUnusableSetupNeverBringsTheOldOneBack() throws {

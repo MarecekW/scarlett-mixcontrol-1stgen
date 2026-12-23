@@ -35,6 +35,15 @@ struct MenuBarPanel: View {
         // Takes the focus when it opens, or the first fader would.
         .focusable().focusEffectDisabled().focused($isFocused).defaultFocus($isFocused, true)
         .preferredColorScheme(.dark)
+        // The window is kept while it's closed, so there's no `onAppear`.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
+            // Channels selected in the mixer would change along, out of sight.
+            if AppController.shared.isPanel($0.object) { state.clearSelection() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) {
+            // Take a level that's still being typed.
+            if AppController.shared.isPanel($0.object) { ($0.object as? NSWindow)?.makeFirstResponder(nil) }
+        }
         .background(WindowAccessor { AppController.shared.attachPanelWindow($0) })
     }
 
@@ -43,7 +52,7 @@ struct MenuBarPanel: View {
             Circle().fill((state.isConnected ? Palette.connected : Palette.inactive).color).frame(width: 6, height: 6)
             Text(state.modelTitle).fontWeight(.semibold)
             Spacer(minLength: 12)
-            if state.isConnected { MuteAllButton(state: state) }
+            if state.isConnected, state.setup != nil || state.masterMuted { MuteAllButton(state: state) }
             IconButton(symbol: "macwindow", label: "Open the mixer") { AppController.shared.showMainWindow() }
             // The only way to quit without a Dock icon.
             Menu {

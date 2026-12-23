@@ -68,6 +68,13 @@ final class UpdateTests: XCTestCase {
         XCTAssertTrue(next.includesBetas)
     }
 
+    func testADevelopmentBuildAsksNothingByItself() async throws {
+        let updates = checker("dev")
+        updates.checkIfNeeded()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(updates.status, .idle)
+    }
+
     func testNoAutomaticCheckWhileThatsOff() async throws {
         let defaults = MemoryDefaults()
         defaults.set(false, forKey: "scarlett.app.checksForUpdates.v1")

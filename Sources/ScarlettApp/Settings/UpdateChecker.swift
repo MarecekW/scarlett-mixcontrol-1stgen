@@ -66,18 +66,18 @@ final class UpdateChecker {
 
     /// The app can sit in the menu bar for days.
     func startPeriodicChecks() {
-        checkIfNeeded()
         Task {
             while true {
-                try? await Task.sleep(for: .seconds(Self.interval))
-                if checksAutomatically { await check() }
+                checkIfNeeded()
+                // Often, so that one that failed offline is soon made up for.
+                try? await Task.sleep(for: .seconds(10 * 60))
             }
         }
     }
 
     /// Unless that's turned off or was done recently.
     func checkIfNeeded() {
-        guard checksAutomatically, lastCheck.map({ Date().timeIntervalSince($0) > Self.interval }) ?? true else { return }
+        guard installed != nil, checksAutomatically, lastCheck.map({ Date().timeIntervalSince($0) > Self.interval }) ?? true else { return }
         Task { await check() }
     }
 

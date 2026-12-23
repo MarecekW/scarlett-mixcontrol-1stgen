@@ -86,7 +86,10 @@ struct OutputStripView: View {
         }
         Menu("Source") { routes(choice) }
         if let bus = choice.mix {
-            Button("Open \(setup.title(ofMix: bus))") { AppController.shared.open(mix: setup.mix(of: bus), of: state) }
+            Button("Open \(setup.title(ofMix: bus))") {
+                AppController.shared.open(mix: setup.mix(of: bus), of: state)
+                if isCompact { AppController.shared.showMainWindow() }
+            }
         }
         Divider()
         Button("Hide \(pair.label)") {

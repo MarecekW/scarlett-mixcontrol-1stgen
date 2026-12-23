@@ -146,12 +146,13 @@ struct ChannelMenus {
         Button("Clear All Solos") { state.clearSolos(inMix: mix) }
     }
 
+    /// Without `edit` for the menu bar panel, which has less.
     @ViewBuilder
     func name(edit: (() -> Void)?) -> some View {
         if let edit { Button("Name and Colour…", action: edit) }
         Button(setup.isLinked(channel) ? "Unlink Stereo Pair" : "Link as Stereo Pair") { state.toggleLink(channel: channel) }
         Button(state.isPinned(channel) ? "Unpin" : "Pin") { state.togglePin(channel: channel) }
-        Button("Hide") { state.setShown(false, channels: state.targets(of: channel)) }
+        if edit != nil { Button("Hide") { state.setShown(false, channels: state.targets(of: channel)) } }
         Divider()
         Button("Reset Channel") { state.resetChannel(channel) }
     }

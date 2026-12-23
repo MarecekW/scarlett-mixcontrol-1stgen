@@ -148,10 +148,10 @@ final class MixerState {
         store = SetupStore(defaults: defaults)
         self.openDevice = openDevice
         profile = store.lastModel ?? .scarlett8i6
-        var skipped = 0
-        presets = store.presets(skipped: &skipped)
+        let saved = store.presets()
+        presets = saved.readable
         frontPanelControlsMonitor = store.frontPanelControlsMonitor
-        if skipped > 0 { logEvent(.warning, "Presets", "\(skipped) saved presets can't be read and aren't shown") }
+        if saved.skipped > 0 { logEvent(.warning, "Presets", "\(saved.skipped) saved presets can't be read and aren't shown") }
         guard autoConnect else { return }
         watchAudioDevices()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
