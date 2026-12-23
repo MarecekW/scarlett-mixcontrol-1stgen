@@ -12,6 +12,9 @@ final class AppController {
 
     static let mainWindowID = "main"
 
+    /// The page in the main window.
+    var page = Page.mixer
+
     private static let showInDockKey   = "scarlett.app.showInDock.v1"
     private static let showInMenuBarKey = "scarlett.app.showInMenuBar.v1"
     private static let hasLaunchedKey  = "scarlett.app.hasLaunched.v1"
@@ -96,15 +99,7 @@ final class AppController {
     func attachMainWindow(_ win: NSWindow) {
         mainWindow = win
 
-        // Let the window content extend behind the title bar so the
-        // sidebar's background can run continuously from the very top of
-        // the window down — otherwise there's a strip of plain title-bar
-        // chrome between the sidebar and the rest of the window.  Applied
-        // per window: SwiftUI builds a fresh one each time it's reopened.
-        win.titlebarAppearsTransparent = true
-        // The sidebar header already shows the name; a visible title
-        // would force the sidebar wide enough to sit behind it.
-        win.titleVisibility = .hidden
+        win.styleAsMainWindow()
         win.styleMask.insert(.fullSizeContentView)
         // No window restoration: a window closed at quit would otherwise
         // stay closed at the next launch, regardless of `finishLaunching`.
@@ -213,5 +208,17 @@ struct WindowAccessor: NSViewRepresentable {
             super.viewDidMoveToWindow()
             if let window { onAttach(window) }
         }
+    }
+}
+
+extension NSWindow {
+    /// The page's own bar lies behind the title bar.  An empty compact
+    /// toolbar makes that 40 pt high, with the window's buttons centred.
+    /// Needed per window: SwiftUI builds a new one each time it's reopened.
+    func styleAsMainWindow() {
+        titlebarAppearsTransparent = true
+        titleVisibility = .hidden
+        if toolbar == nil { toolbar = NSToolbar(identifier: "main") }
+        toolbarStyle = .unifiedCompact
     }
 }

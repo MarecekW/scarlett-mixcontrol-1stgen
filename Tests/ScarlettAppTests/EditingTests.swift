@@ -238,4 +238,60 @@ final class EditingTests: XCTestCase {
         state.userSetCaptureRoute(channel: 6, to: .m2)
         XCTAssertEqual(state.listeners(toMixPair: 0, except: state.physicalOutputGroups[0]), ["Phones 1", "USB 7"])
     }
+
+    // MARK: - Channel list
+
+    func testUnusedAndDigitalChannelsStartHiddenAndChoicesAreKept() {
+        let rig = TestRig(.scarlett18i6, reads: .zeroLevelsAndRouting)
+        rig.connect()
+        rig.state.userLoadStandardSetup()
+        XCTAssertEqual(rig.state.otherStrips, [0, 1, 2, 3, 4, 5, 6, 7, 16])
+        rig.state.setShown(false, channels: [0])
+        rig.state.togglePin(channel: 14)   // S/PDIF: pinning shows it
+        XCTAssertEqual(rig.state.pinnedStrips, [14])
+        rig.relaunch()
+        XCTAssertEqual(rig.state.pinnedStrips, [14])
+        XCTAssertEqual(rig.state.otherStrips, [1, 2, 3, 4, 5, 6, 7, 16])
+    }
+
+    func testChannelsInUseBeforeTheUpdateStayInView() {
+        let rig = TestRig(.scarlett18i6, reads: .real)
+        rig.usb.preset(MixerSetup.standard(for: .scarlett18i6).image(for: .scarlett18i6))
+        rig.connect()
+        XCTAssertEqual(rig.state.otherStrips, rig.state.setup?.strips)
+    }
+
+    func testAStripStaysInViewWhenItsSourceIsTurnedOff() {
+        let state = connected().state
+        state.setStripSource(.off, channel: 3)
+        XCTAssertTrue(state.isShown(3))
+    }
+
+    func testHidingKeepsTheSoundAndMarksAHiddenSolo() {
+        let state = connected().state
+        state.selection = [0, 1]
+        state.toggleSolo(channel: 0, mix: 0)
+        XCTAssertFalse(state.hasHiddenSolo(inMix: 0))
+        let setup = state.setup
+        state.setShown(false, channels: [0])
+        XCTAssertEqual(state.setup, setup)
+        XCTAssertEqual(state.selection, [1])
+        XCTAssertTrue(state.hasHiddenSolo(inMix: 0))
+        XCTAssertFalse(state.hasHiddenSolo(inMix: 2))
+    }
+
+    func testStripGroups() {
+        let groups = connected().state.stripGroups
+        XCTAssertEqual(groups.map(\.title), ["Analog", "DAW", "Unused"])
+        XCTAssertEqual(groups.flatMap(\.strips), Array(0..<8) + [16] + Array(8..<16))
+    }
+
+    func testOutputsStayInViewAndChannelsGetTheRest() {
+        for (width, outputs) in [(676.0, 3), (956, 10), (300, 10)] {
+            let widths = DeskWidths(available: width, pinned: 2, channels: 16, outputs: outputs)
+            XCTAssertLessThanOrEqual(widths.outputs, width / 2)
+            XCTAssertEqual(widths.pinned + widths.channels + widths.outputs + 2 * DeskWidths.gap, width, accuracy: 0.01)
+        }
+        XCTAssertEqual(DeskWidths(available: 2000, pinned: 0, channels: 3, outputs: 2).channels, 220)
+    }
 }

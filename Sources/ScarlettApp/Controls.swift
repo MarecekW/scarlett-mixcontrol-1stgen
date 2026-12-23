@@ -148,35 +148,6 @@ struct FeedbackButton<Content: View>: View {
     }
 }
 
-/// Pill face for a `FeedbackButton`: the idle pill, then a green
-/// "✓ <done>" or a red "✗ Failed" at the same width.  Pair with
-/// `.buttonStyle(.pill)` and `.fixedSize()`.
-struct FeedbackPill: View {
-    let phase: FeedbackPhase
-    var icon: String? = nil
-    let title: String
-    let doneTitle: String
-    var fill: Color = Theme.panelRaised
-    var foreground: Color = Theme.textSecondary
-    var size: PillSize = .toolbar
-
-    var body: some View {
-        switch phase {
-        case .idle:
-            Pill(icon: icon, title: title, fill: fill, foreground: foreground,
-                 size: size, fillsWidth: true)
-        case .done:
-            Pill(icon: "checkmark", title: doneTitle,
-                 fill: Theme.success.opacity(Theme.statusFillOpacity),
-                 foreground: Theme.success, size: size, fillsWidth: true)
-        case .failed:
-            Pill(icon: "xmark", title: "Failed",
-                 fill: Theme.failure.opacity(Theme.statusFillOpacity),
-                 foreground: Theme.failure, size: size, fillsWidth: true)
-        }
-    }
-}
-
 /// Label for a system-styled `FeedbackButton` (bordered macOS buttons).
 struct FeedbackLabel: View {
     let phase: FeedbackPhase

@@ -65,8 +65,7 @@ extension MixerState {
     /// What a pair's fader comes out as; nil if it isn't known.
     private func effectiveLevel(ofPair left: UInt16) -> Double? {
         guard let level = pairAttens[left], left == monitorPairLeftWValue else { return pairAttens[left] }
-        let panel = frontPanelControlsMonitor ? hwMonitor : nil
-        if panel?.mute == true { return MixGain.floorDb }
+        if frontPanelMutes { return MixGain.floorDb }
         return dimEnabled || frontPanelDims ? max(MixGain.floorDb, level - Self.dimDb) : level
     }
 
@@ -159,6 +158,8 @@ extension MixerState {
     // MARK: - 18i20 front panel
 
     var frontPanelDims: Bool { frontPanelControlsMonitor && hwMonitor?.dim == true }
+
+    var frontPanelMutes: Bool { frontPanelControlsMonitor && hwMonitor?.mute == true }
 
     /// The 18i20 only reports its knob and its Dim and Mute buttons; the app
     /// has to apply them.  The knob picks up the fader as on other mixers:

@@ -59,6 +59,8 @@ extension MixerState {
         outputMutes = [:]
         masterMuted = false
         (peaks, peaksHeld, peaksMax, metersStale) = (.empty, .empty, .empty, false)
+        shownChannels = store.shownChannels(for: profile)
+        pinnedChannels = store.pinnedChannels(for: profile)
         visiblePairLabels = store.visibleOutputs(for: profile)
         menuBarPairLabels = store.menuBarOutputs(for: profile)
         loadedPreset = store.loadedPreset(for: profile)
@@ -103,6 +105,7 @@ extension MixerState {
         } else {
             showFirstLaunchPrompt = !store.setupQuestionAnswered(for: profile)
         }
+        if !store.hasSetup(for: profile) { showUsedChannels() }
         if setup != nil { scheduleSave() }
     }
 

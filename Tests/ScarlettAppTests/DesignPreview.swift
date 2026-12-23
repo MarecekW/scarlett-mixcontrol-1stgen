@@ -31,6 +31,38 @@ final class DesignPreview: XCTestCase {
         .background(Palette.line.color)
         try render(outputs, size: CGSize(width: 4 * 73, height: 505), to: folder.appendingPathComponent("outputs.png"))
         rig.state.selection = [4]
+        rig.state.pinnedChannels = [16]
+        for page in Page.allCases {
+            AppController.shared.page = page
+            try render(MainWindow(state: rig.state), size: CGSize(width: 1180, height: 600),
+                       to: folder.appendingPathComponent("window-\(page).png"))
+        }
+        AppController.shared.page = .mixer
+        rig.state.edit { $0.splitMix(pair: 1); $0[2, 2].isSoloed = true }
+        rig.state.setMono(true, mixPair: 0)
+        rig.state.selectedMix = 2
+        rig.state.setShown(false, channels: [2])
+        try render(MainWindow(state: rig.state), size: CGSize(width: 900, height: 500),
+                   to: folder.appendingPathComponent("window-small.png"))
+        rig.state.undo()
+        rig.state.selectedMix = 0
+        rig.state.setMono(false, mixPair: 0)
+        let big = TestRig(.scarlett18i20, reads: .real)
+        big.usb.preset(MixerSetup.standard(for: .scarlett18i20).image(for: .scarlett18i20))
+        big.connect()
+        big.state.visiblePairLabels = Set(big.state.physicalOutputGroups.map(\.label))
+        big.state.applyFrontPanel(.init(potAttenuationDb: -12, dim: false, mute: true))
+        try render(MainWindow(state: big.state), size: CGSize(width: 1180, height: 600),
+                   to: folder.appendingPathComponent("window-18i20.png"))
+        let new = TestRig(.scarlett18i8, reads: .zeroLevelsAndRouting)
+        new.connect()
+        try render(MainWindow(state: new.state), size: CGSize(width: 900, height: 500), isPlain: true,
+                   to: folder.appendingPathComponent("window-first.png"))
+        new.state.disconnect(.waiting)
+        try render(MainWindow(state: new.state), size: CGSize(width: 900, height: 500), isPlain: true,
+                   to: folder.appendingPathComponent("window-waiting.png"))
+        try render(PresetsMenu(state: rig.state) {}.background(Palette.strip.color), size: CGSize(width: 270, height: 260),
+                   to: folder.appendingPathComponent("presets.png"))
         try render(ChannelEditor(state: rig.state, setup: setup, channel: 4, mix: 0).background(Palette.window.color),
                    size: CGSize(width: 208, height: 180), to: folder.appendingPathComponent("editor.png"))
         rig.state.selection = [1]
@@ -76,7 +108,7 @@ final class DesignPreview: XCTestCase {
 
     /// In a real, never shown window, so that menus and scroll views are
     /// drawn as in the app.
-    private func render(_ view: some View, size: CGSize, to url: URL) throws {
+    private func render(_ view: some View, size: CGSize, isPlain: Bool = false, to url: URL) throws {
         _ = NSApplication.shared
         let host = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
         host.frame = CGRect(origin: .zero, size: size)
@@ -86,6 +118,13 @@ final class DesignPreview: XCTestCase {
         for _ in 0..<5 {
             RunLoop.current.run(until: Date() + 0.05)
             host.layoutSubtreeIfNeeded()
+        }
+        if isPlain {
+            // Nothing from AppKit in it, which `cacheDisplay` leaves blank.
+            let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
+            renderer.scale = 2
+            let image = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            return try XCTUnwrap(image.representation(using: .png, properties: [:])).write(to: url)
         }
         let image = try XCTUnwrap(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2, bitsPerSample: 8,

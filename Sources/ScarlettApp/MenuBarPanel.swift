@@ -591,3 +591,37 @@ private struct MenuBarPresetRow: View {
         }
     }
 }
+
+struct ReadoutCell: View {
+    let text: String
+    let color: Color
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 9, design: .monospaced))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.readoutField)
+            .clipShape(RoundedRectangle(cornerRadius: 2))
+            .contentShape(Rectangle())
+    }
+}
+
+/// "Loaded" next to the preset that's on the device, "Modified" once the
+/// routing or matrix has changed since.
+struct LoadedBadge: View {
+    let modified: Bool
+
+    var body: some View {
+        let color = modified ? Theme.soloActive : Theme.success
+        Text(modified ? "Modified" : "Loaded")
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(color.opacity(Theme.statusFillOpacity))
+            .clipShape(Capsule())
+            .help(modified ? "Changed since it was loaded" : "On the device now, unchanged")
+    }
+}

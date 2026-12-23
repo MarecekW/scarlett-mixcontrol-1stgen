@@ -9,6 +9,8 @@ struct ChannelEditor: View {
     let setup: MixerSetup
     let channel: Int
     let mix: Int
+    var startsFocused = false
+    var renameRequests = 0
 
     var body: some View {
         let targets = state.targets(of: channel)
@@ -17,7 +19,9 @@ struct ChannelEditor: View {
                 Text("\(targets.count) channels, moving together").fontWeight(.semibold)
             } else {
                 NameField(name: setup.channels[channel].name, placeholder: setup.title(ofChannel: channel),
-                          label: "Channel name") { new in state.edit { $0.channels[channel].name = new } }
+                          label: "Channel name", startsFocused: startsFocused, focusRequests: renameRequests) { new in
+                    state.edit { $0.channels[channel].name = new }
+                }
                     .id(channel)
             }
             ColorChoice(selected: targets.count > 1 ? nil : setup.channels[channel].color ?? 0) {
@@ -35,9 +39,9 @@ struct ChannelEditor: View {
                         Button("Mono") { setWidth(0) }
                     }
                 }
-                Button(setup.isLinked(channel) ? "Unlink Stereo Pair" : "Link as Stereo Pair") {
-                    state.toggleLink(channel: channel)
-                }
+                Button(setup.isLinked(channel) ? "Unlink stereo pair"
+                       : "Link \(MixerSetup.pairNumber(of: channel)) as stereo") { state.toggleLink(channel: channel) }
+                    .buttonStyle(BarButtonStyle(fillsWidth: true))
             }
         }
         .font(.system(size: 12))

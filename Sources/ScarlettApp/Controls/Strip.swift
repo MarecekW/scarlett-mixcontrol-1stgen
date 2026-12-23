@@ -1,15 +1,19 @@
 import SwiftUI
 
+enum StripMetrics {
+    static let width: CGFloat = 72
+}
+
 /// The frame every strip is built in, so the parts of all strips line up:
 /// channels, outputs and the menu bar panel.
 struct Strip<Source: View, Tags: View, Pan: View, Buttons: View, Level: View, Readout: View, Plate: View>: View {
-    static var width: CGFloat { 72 }
-
     let name: String
     let background: RGB
     /// "5+6", "Out 1+2"
     let number: String
     var isSelected = false
+    /// Click where there's no control.
+    var clicked: (() -> Void)?
     @ViewBuilder let source: Source
     @ViewBuilder let tags: Tags
     @ViewBuilder let pan: Pan
@@ -29,13 +33,13 @@ struct Strip<Source: View, Tags: View, Pan: View, Buttons: View, Level: View, Re
                 HStack(spacing: 0) { level }.frame(minHeight: 110, maxHeight: .infinity).padding(.top, 4)
                 HStack(spacing: 1) { readout }.frame(height: 17)
                 Text(number).font(.system(size: 9.5)).foregroundStyle(Palette.scaleText.color)
-                    .frame(maxWidth: .infinity, alignment: .leading).frame(height: 16).padding(.top, 3)
+                    .frame(maxWidth: .infinity, alignment: .leading).frame(height: 16).padding(.top, 3).allowsHitTesting(false)
             }
             .padding(.horizontal, 5)
             plate
         }
-        .frame(width: Self.width)
-        .background(background.color)
+        .frame(width: StripMetrics.width)
+        .background { background.color.onTapGesture { clicked?() } }
         .overlay(alignment: .leading) { Rectangle().fill(.white.opacity(0.05)).frame(width: 1) }
         .overlay { if isSelected { Rectangle().strokeBorder(Palette.lit.color) } }
         .accessibilityElement(children: .contain)

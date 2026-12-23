@@ -1,3 +1,4 @@
+import AppKit
 import ScarlettCore
 
 extension MixerState {
@@ -15,6 +16,12 @@ extension MixerState {
             selection = selection == [channel] ? [] : [channel]
             selectionAnchor = channel
         }
+    }
+
+    /// The same with the keys held right now.
+    func clicked(_ channel: Int, in visible: [Int]) {
+        let keys = NSEvent.modifierFlags
+        select(channel: channel, adding: keys.contains(.command), through: keys.contains(.shift), in: visible)
     }
 
     func clearSelection() {

@@ -26,13 +26,16 @@ struct MuteButton: View {
     let title: String
     let label: String
     let isOn: Bool
-    var isImplied = false
+    /// Silent anyway, and why.
+    var impliedBy: String?
     let action: () -> Void
+
+    private var isImplied: Bool { impliedBy != nil }
 
     var body: some View {
         Button(title, action: action)
             .buttonStyle(StripButtonStyle(isOn: isOn, lit: Palette.mute, litText: Palette.white, isImplied: isImplied))
-            .help(isImplied && !isOn ? "Silenced by another solo" : "Mute")
+            .help(isOn ? "Mute" : impliedBy ?? "Mute")
             .accessibilityLabel("Mute \(label)")
             .accessibilityAddTraits(isOn ? .isSelected : [])
     }
@@ -196,39 +199,5 @@ struct ReadoutFace: ViewModifier {
             .foregroundStyle(text.color)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(fill ?? Palette.field)
-    }
-}
-
-/// A name that's changed when typing is over: with Enter, or on leaving the
-/// field.  Esc keeps the old one.
-struct NameField: View {
-    let name: String
-    /// Shown while it has none.
-    let placeholder: String
-    let label: String
-    let rename: (String) -> Void
-
-    @State private var text = ""
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        TextField(placeholder, text: $text)
-            .textFieldStyle(.roundedBorder)
-            .focused($isFocused)
-            .onAppear { text = name }
-            .onChange(of: name) { text = name }
-            .onSubmit(commit)
-            .onExitCommand {
-                text = name
-                isFocused = false
-            }
-            .onChange(of: isFocused) { if !isFocused { commit() } }
-            .onDisappear(perform: commit)
-            .accessibilityLabel(label)
-    }
-
-    private func commit() {
-        let new = String(text.trimmingCharacters(in: .whitespaces).prefix(24))
-        if new != name { rename(new) }
     }
 }

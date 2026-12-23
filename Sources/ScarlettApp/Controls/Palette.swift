@@ -35,7 +35,22 @@ enum Palette {
     static let well = RGB(grey: 9)
     static let namePlate = RGB(grey: 64)
 
+    static let bar = RGB(grey: 38)
+    static let button = RGB(grey: 58)
+    static let list = RGB(grey: 33)
+    static let groupHeading = RGB(grey: 42)
+    static let selectedRow = RGB(grey: 65)
+    static let tabRow = RGB(grey: 30)
+    static let tab = RGB(grey: 45)
+
+    static let connected = RGB(0x4fbf6d)
+    static let inactive = RGB(0x7f848a)
+    static let pin = RGB(0x7db0ff)
+    static let dangerButton = RGB(0x2a1d1e)
+    static let dangerText = RGB(0xffb3ad)
+
     static let text = RGB(0xe4e6e8)
+    static let secondaryText = RGB(0xa3a8ae)
     static let scaleText = RGB(0xaeb3b8)
     static let buttonText = RGB(0xd0d4d8)
     static let white = RGB(0xffffff)
@@ -63,11 +78,14 @@ enum Palette {
 
     // MARK: - Tinting
 
+    /// Under strong tints, so white text stays readable.
+    static let shade = RGB(0x080b14)
+
     static func strip(_ tint: RGB?, isSilent: Bool) -> RGB {
         isSilent ? (tint ?? silentStrip).over(silentStrip, 0.05) : (tint ?? strip).over(strip, 0.36)
     }
 
-    static func plate(_ tint: RGB?) -> RGB { tint?.over(RGB(0x080b14), 0.76) ?? namePlate }
+    static func plate(_ tint: RGB?) -> RGB { tint?.over(shade, 0.76) ?? namePlate }
 
     static func routeField(_ tint: RGB?) -> Color { tint?.over(RGB(grey: 17), 0.62).color ?? field }
 

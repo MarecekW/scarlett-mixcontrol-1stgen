@@ -52,6 +52,9 @@ final class MixerState {
     /// Selected strips, by channel.
     var selection: Set<Int> = []
     @ObservationIgnored var selectionAnchor: Int?
+    /// Strips shown or hidden by choice, and pinned ones; see `isShown`.
+    var shownChannels: [Int: Bool] = [:]
+    var pinnedChannels: Set<Int> = []
     var history = UndoHistory<Undoable>()
     /// Ask whether to load the standard setup.
     var showFirstLaunchPrompt = false

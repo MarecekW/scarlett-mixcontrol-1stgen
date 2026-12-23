@@ -23,6 +23,8 @@ struct SetupStore {
         case presets = "scarlett.presets.v3"
         case loadedPreset = "scarlett.loadedPreset.v3"
         case monitorLevel = "scarlett.monitorLevel.v1"
+        case shownChannels = "scarlett.shownChannels.v1"
+        case pinnedChannels = "scarlett.pinnedChannels.v1"
         case setupQuestionAnswered = "scarlett.setupQuestionAnswered.v3"
         // Unchanged since earlier versions.
         case selectedMix = "scarlett.selectedBus.v2"
@@ -71,8 +73,11 @@ struct SetupStore {
 
     /// There is a saved setup, but `setup(for:)` can't use it.
     func setupIsUnreadable(for profile: DeviceProfile) -> Bool {
-        defaults.object(forKey: Key.setup.of(profile)) != nil && setup(for: profile) == nil
+        hasSetup(for: profile) && setup(for: profile) == nil
     }
+
+    /// Something was saved by this version already.
+    func hasSetup(for profile: DeviceProfile) -> Bool { defaults.object(forKey: Key.setup.of(profile)) != nil }
 
     func save(_ setup: MixerSetup) {
         write(setup, "\(Key.setup.rawValue).\(setup.productID)")
@@ -208,6 +213,20 @@ struct SetupStore {
     }
     func save(visibleOutputs: Set<String>, for profile: DeviceProfile) {
         defaults.set(visibleOutputs.sorted(), forKey: Key.visibleOutputs.of(profile))
+    }
+
+    func shownChannels(for profile: DeviceProfile) -> [Int: Bool] {
+        read([Int: Bool].self, Key.shownChannels.of(profile)) ?? [:]
+    }
+    func save(shownChannels: [Int: Bool], for profile: DeviceProfile) {
+        write(shownChannels, Key.shownChannels.of(profile))
+    }
+
+    func pinnedChannels(for profile: DeviceProfile) -> Set<Int> {
+        read(Set<Int>.self, Key.pinnedChannels.of(profile)) ?? []
+    }
+    func save(pinnedChannels: Set<Int>, for profile: DeviceProfile) {
+        write(pinnedChannels, Key.pinnedChannels.of(profile))
     }
 
     /// Output pairs in the menu bar panel; every one with a volume at first.

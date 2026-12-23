@@ -44,9 +44,9 @@ extension MixerSetup {
     }
 
     /// The mixes a pair can play: a stereo one once, split ones separately.
-    public var mixChoices: [RouteChoice] {
-        mixTabs.map { isStereoMix($0) ? .stereoMix($0 / 2) : .monoMix($0) }
-    }
+    public var mixChoices: [RouteChoice] { mixTabs.map(choice(ofMix:)) }
+
+    public func choice(ofMix bus: Int) -> RouteChoice { isStereoMix(bus) ? .stereoMix(bus / 2) : .monoMix(bus) }
 
     // MARK: - Titles
 

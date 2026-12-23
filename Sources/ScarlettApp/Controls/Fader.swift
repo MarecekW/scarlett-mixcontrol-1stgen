@@ -78,6 +78,7 @@ struct FaderScale: View {
                 context.fill(Path(CGRect(x: size.width - 3, y: y - 0.5, width: 3, height: 1)), with: .color(Palette.tick.color))
             }
         }
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }

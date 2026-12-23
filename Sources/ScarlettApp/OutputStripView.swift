@@ -17,18 +17,25 @@ struct OutputStripView: View {
 
     var body: some View {
         let choice = state.routeChoice(ofPair: pair)
-        let isSilent = hasLevel && outputs.allSatisfy(state.outputMuted)
+        let isPanelMuted = isMonitor && state.frontPanelMutes
+        let isSilent = state.masterMuted || isPanelMuted || (hasLevel && outputs.allSatisfy(state.outputMuted))
         Strip(name: pair.label, background: isSilent ? Palette.silentStrip : Palette.outputStrip, number: number) {
             SourceMenu(title: setup.title(of: choice), label: "Source for \(pair.label)",
                        fill: Palette.routeField(setup.color(of: choice))) { routes(choice) }
         } tags: {
             if isMonitor { monoButton(choice); dimButton }
         } pan: {
+            if isMonitor, state.frontPanelControlsMonitor, let knob = state.hwMonitor?.potAttenuationDb {
+                Text("Knob \(LevelText.fader(knob))").font(.system(size: 9.5)).foregroundStyle(Palette.scaleText.color)
+                    .help("The volume knob on the interface")
+            }
         } buttons: {
             if hasLevel {
                 ForEach(pair.outputs, id: \.wValue) { output in
                     let isMuted = state.outputMuted(output.wValue), side = output.isLeft ? "L" : "R"
-                    MuteButton(title: "M\(side)", label: "\(pair.label) \(side)", isOn: isMuted) {
+                    MuteButton(title: "M\(side)", label: "\(pair.label) \(side)", isOn: isMuted,
+                               impliedBy: state.masterMuted ? "Every output is muted"
+                                   : isPanelMuted ? "Muted with the button on the interface" : nil) {
                         state.userSetOutputMute(wValue: output.wValue, muted: !isMuted)
                     }
                 }
@@ -174,11 +181,19 @@ private struct OutputPeak: View {
 }
 
 extension MixerSetup {
-    /// A mix's own colour; nil for anything else.
+    /// As chosen, or else one for each pair, so mixes can be told apart.
+    func colorIndex(ofMix bus: Int) -> Int {
+        let chosen = mixes[mix(of: bus)].color
+        return chosen.flatMap { Palette.choices.indices.contains($0) ? $0 : nil } ?? [7, 4, 9, 11][bus / 2 % 4]
+    }
+
+    func color(ofMix bus: Int) -> RGB { Palette.choices[colorIndex(ofMix: bus)] }
+
+    /// The colour of the mix; nil for anything else.
     func color(of choice: RouteChoice) -> RGB? {
         switch choice {
-        case .stereoMix(let pair): return Palette.choice(mixes[pair * 2].color)
-        case .monoMix(let bus):    return Palette.choice(mixes[bus].color)
+        case .stereoMix(let pair): return color(ofMix: pair * 2)
+        case .monoMix(let bus):    return color(ofMix: bus)
         default:                   return nil
         }
     }

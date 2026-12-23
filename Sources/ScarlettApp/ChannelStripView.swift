@@ -11,6 +11,9 @@ struct ChannelStripView: View {
     let mix: Int
     /// The strips on show, for selecting a range.
     let visible: [Int]
+    /// Edit the name in the channel list; nil while that's closed.  With the
+    /// list open, a click anywhere on the strip selects it.
+    var editInList: (() -> Void)?
     @State private var isTyping = false
     @State private var isEditing = false
 
@@ -26,7 +29,8 @@ struct ChannelStripView: View {
         let menus = ChannelMenus(state: state, setup: setup, channel: channel, mix: mix)
 
         Strip(name: name, background: Palette.strip(color, isSilent: isSilent),
-              number: setup.number(ofStrip: channel), isSelected: isSelected) {
+              number: setup.number(ofStrip: channel), isSelected: isSelected,
+              clicked: editInList == nil ? nil : { state.clicked(channel, in: visible) }) {
             ChannelSourceMenu(state: state, setup: setup, channel: channel)
         } tags: {
             InputSwitches(state: state, label: name, inputs: sources.compactMap(\.analogInput))
@@ -38,7 +42,8 @@ struct ChannelStripView: View {
                 .contextMenu { menus.pan }
             }
         } buttons: {
-            MuteButton(title: "M", label: name, isOn: send.isMuted, isImplied: isSilent) {
+            MuteButton(title: "M", label: name, isOn: send.isMuted,
+                       impliedBy: isSilent ? "Silenced by another solo" : nil) {
                 state.toggleMute(channel: channel, mix: mix)
             }
             .contextMenu { menus.mute }
@@ -68,7 +73,7 @@ struct ChannelStripView: View {
             .help("\(name). Click to select, double-click to edit.")
             .contextMenu { menus.name { edit() } }
             .popover(isPresented: $isEditing, arrowEdge: .top) {
-                ChannelEditor(state: state, setup: state.setup ?? setup, channel: channel, mix: mix)
+                ChannelEditor(state: state, setup: state.setup ?? setup, channel: channel, mix: mix, startsFocused: true)
             }
         }
     }
@@ -80,13 +85,12 @@ struct ChannelStripView: View {
     private func clickedName() {
         // Only mouse events have a click count; a key press raises an exception.
         if let event = NSApp.currentEvent, event.type == .leftMouseUp, event.clickCount > 1 { return edit() }
-        let keys = NSEvent.modifierFlags
-        state.select(channel: channel, adding: keys.contains(.command), through: keys.contains(.shift), in: visible)
+        state.clicked(channel, in: visible)
     }
 
     private func edit() {
         if !state.selection.contains(channel) { state.selection = [channel] }
-        isEditing = true
+        if let editInList { editInList() } else { isEditing = true }
     }
 }
 
@@ -135,6 +139,8 @@ private struct ChannelMenus {
     func name(edit: @escaping () -> Void) -> some View {
         Button("Name and Colour…", action: edit)
         Button(setup.isLinked(channel) ? "Unlink Stereo Pair" : "Link as Stereo Pair") { state.toggleLink(channel: channel) }
+        Button(state.isPinned(channel) ? "Unpin" : "Pin") { state.togglePin(channel: channel) }
+        Button("Hide") { state.setShown(false, channels: state.targets(of: channel)) }
         Divider()
         Button("Reset Channel") { state.resetChannel(channel) }
     }
@@ -163,7 +169,7 @@ private struct ChannelSourceMenu: View {
         let current = setup.channels[channel].source
         SourceMenu(title: setup.sourceTitle(ofChannel: channel), label: "Source of channel \(channel + 1)") {
             Picker("Source", selection: Binding { current } set: { new in
-                state.edit { $0.setStripSource(new, channel: channel) }
+                state.setStripSource(new, channel: channel)
             }) {
                 Text("Off").tag(SignalSource.off)
                 if setup.isLinked(channel) {
