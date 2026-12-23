@@ -123,7 +123,7 @@ struct MenuBarPanel: View {
             HStack(spacing: 6) {
                 Circle().fill(setup.color(ofMix: mix).color).frame(width: 7, height: 7)
                 Text(setup.title(ofMix: mix)).fontWeight(.semibold).foregroundStyle(Palette.text.color)
-                Image(systemName: "chevron.down").font(.system(size: 7, weight: .semibold))
+                Image(systemName: "chevron.down").font(.system(size: 7, weight: .semibold)).accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }

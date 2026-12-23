@@ -115,7 +115,10 @@ struct SourceMenu<Items: View>: View {
                 .lineLimit(1).minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .overlay(alignment: .trailing) {
-                    if showsArrow { Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .semibold)) }
+                    if showsArrow {
+                        // VoiceOver would take it for a second menu.
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 7, weight: .semibold)).accessibilityHidden(true)
+                    }
                 }
                 .padding(.horizontal, showsArrow ? 6 : 3)
                 .background(fill)

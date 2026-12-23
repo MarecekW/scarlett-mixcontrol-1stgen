@@ -5,7 +5,7 @@ import SwiftUI
 ///   with Shift it moves slower
 /// - double-click or Option-click resets it
 /// - Option-scroll changes it; plain scrolling is left to the window
-/// - arrow keys and VoiceOver step it
+/// - arrow keys step it once it has been clicked, VoiceOver at any time
 struct Adjustable: ViewModifier {
     /// 0…1 along the control.
     @Binding var position: Double
@@ -26,6 +26,9 @@ struct Adjustable: ViewModifier {
     @GestureState private var isDragging = false
     @State private var scrollPosition: Double?
     @State private var scrollMonitor: Any?
+    @FocusState private var isFocused: Bool
+    /// Only someone who got here with Tab needs the ring.
+    @State private var wasClicked = false
     /// Ends a scroll or run of key presses.
     @State private var runEnd: Task<Void, Never>?
 
@@ -36,6 +39,7 @@ struct Adjustable: ViewModifier {
                 .updating($isDragging) { _, isDragging, _ in isDragging = true }
                 .onChanged(dragged).onEnded { _ in endDrag() })
             .onChange(of: isDragging) { if !isDragging { endDrag() } }
+            .simultaneousGesture(TapGesture().onEnded(focus))
             .simultaneousGesture(TapGesture(count: 2).onEnded(reset))
             .simultaneousGesture(TapGesture().modifiers(.option).onEnded(reset))
             .onHover { $0 ? watchScrolling() : stopWatching() }
@@ -44,7 +48,8 @@ struct Adjustable: ViewModifier {
                 endDrag()
                 endRun()
             }
-            .focusable()
+            .focusable().focused($isFocused).focusEffectDisabled(wasClicked)
+            .onChange(of: isFocused) { if !isFocused { wasClicked = false } }
             .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow], phases: [.down, .repeat]) { press in
                 let isUp = press.key == .upArrow || press.key == .rightArrow
                 inRun { step(isUp ? 1 : -1, press.modifiers.contains(.shift)) }
@@ -59,6 +64,12 @@ struct Adjustable: ViewModifier {
             }
     }
 
+    /// Not by itself: the mixer around it would take the click.
+    private func focus() {
+        wasClicked = true
+        isFocused = true
+    }
+
     private func endDrag() {
         guard drag != nil else { return }
         drag = nil
@@ -67,6 +78,7 @@ struct Adjustable: ViewModifier {
 
     private func dragged(_ gesture: DragGesture.Value) {
         if drag == nil {
+            focus()
             editing(true)
             drag = (position, 0)
         }

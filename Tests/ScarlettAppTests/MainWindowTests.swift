@@ -86,6 +86,22 @@ final class MainWindowTests: XCTestCase {
         XCTAssertEqual(state.setup?[0, 2].level, 0)
     }
 
+    /// With a double-click, as a single simulated one doesn't get to gestures.
+    func testArrowKeysOnAClickedFader() {
+        state.edit { $0[0, 0].level = -10 }
+        settle()
+        state.selection = [1]
+        settle()
+        click(CGPoint(x: channel1Level.x - 4, y: channel1Level.y + 150), count: 2)
+        XCTAssertEqual(state.setup?[0, 0].level, 0)
+        press("\u{F701}", 125)
+        XCTAssertEqual(state.setup?[0, 0].level, -1)
+        press("\u{F700}", 126)
+        XCTAssertEqual(state.setup?[0, 0].level, 0)
+        press("m", 46)   // still goes to the mixer
+        XCTAssertEqual(state.setup?[1, 0].isMuted, true)
+    }
+
     func testATypedLevelIsKeptWhenThePageChanges() {
         click(channel1Level)
         type("-9")

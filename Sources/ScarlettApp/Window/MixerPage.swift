@@ -98,6 +98,7 @@ struct MixerPage: View {
         .menuIndicator(.hidden)
         .menuStyle(.button).buttonStyle(.plain).fixedSize()
         .help("Choose which outputs to show")
+        .accessibilityLabel("Show outputs")
     }
 }
 
