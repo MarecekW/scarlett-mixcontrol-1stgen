@@ -11,12 +11,7 @@ import ScarlettCore
 @MainActor
 struct MatrixMixerView: View {
     @Bindable var state: MixerState
-    private var visibleChannels: Range<Int> {
-        let physicalInputs = state.profile.sources.filter {
-            $0.category == .analog || $0.category == .digital
-        }.count
-        return 0..<min(state.profile.matrixInputCount, max(14, physicalInputs))
-    }
+    private var visibleChannels: Range<Int> { 0..<state.profile.matrixInputCount }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -146,9 +141,6 @@ struct MatrixMixerView: View {
                     }
                 }
                 .padding(.vertical, StripLayout.pinnedOutset)
-            }
-            if state.hasPinnedDawReturn {
-                PinnedDawStrip(state: state)
             }
             PinnedMasterStrip(state: state)
         }

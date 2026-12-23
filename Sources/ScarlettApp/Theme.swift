@@ -11,13 +11,11 @@ enum AppInfo {
     static var displayVersion: String {
         version.first?.isNumber == true ? "v\(version)" : version
     }
-    /// A `make-app.sh --dev` bundle, or the bare executable (`swift run`).
-    static let isDevelopmentBuild = Bundle.main.bundleIdentifier == nil
-        || Bundle.main.infoDictionary?["ScarlettDevelopmentBuild"] as? Bool == true
-    /// Development builds only read from the interface unless started with
-    /// `SCARLETT_ALLOW_WRITES=1`: they have their own preferences, and
-    /// connecting would push that state over the real setup.
-    static let interfaceWritesAllowed = !isDevelopmentBuild
+    /// Only the released app (`make-app.sh` without `--dev`) changes the
+    /// interface.  Anything else just reads, unless it's started with
+    /// `SCARLETT_ALLOW_WRITES=1`: it has preferences of its own, and
+    /// connecting would push those over the real setup.
+    static let interfaceWritesAllowed = Bundle.main.bundleIdentifier == "dev.marekkramar.ScarlettMixControl"
         || ProcessInfo.processInfo.environment["SCARLETT_ALLOW_WRITES"] == "1"
     static let repositoryURL = URL(string: "https://github.com/MarecekW/scarlett-mixcontrol-1stgen")!
 }

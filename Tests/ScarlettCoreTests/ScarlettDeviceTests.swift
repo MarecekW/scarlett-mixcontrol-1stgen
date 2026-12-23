@@ -5,7 +5,7 @@ import ScarlettTestSupport
 final class ScarlettDeviceTests: XCTestCase {
     func testWritesReachTheInterface() throws {
         let usb = FakeTransport(reads: .real)
-        let dev = ScarlettDevice(profile: .scarlett18i8, transport: usb)
+        let dev = ScarlettDevice(profile: .scarlett18i8, transport: usb, writesAllowed: true)
         try dev.setMixerGain(channel: 2, bus: .m3, db: -6)
         XCTAssertEqual(usb.writes.count, 1)
         XCTAssertEqual(try dev.getMixerGain(channel: 2, bus: .m3), -6)
@@ -24,7 +24,7 @@ final class ScarlettDeviceTests: XCTestCase {
 
     func testZeroReadsHideWhatTheInterfaceHolds() throws {
         let usb = FakeTransport(reads: .zeroLevelsAndRouting)
-        let dev = ScarlettDevice(profile: .scarlett18i8, transport: usb)
+        let dev = ScarlettDevice(profile: .scarlett18i8, transport: usb, writesAllowed: true)
         try dev.setMixerGain(channel: 0, bus: .m1, db: -40)
         try dev.setMixerSource(channel: 0, source: .daw1)
         XCTAssertEqual(try dev.getMixerGain(channel: 0, bus: .m1), 0)

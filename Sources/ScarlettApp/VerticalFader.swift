@@ -217,7 +217,7 @@ struct DbScale: View {
 /// yellow by -18, then to solid red by -6.
 /// Two horizontal ticks hover above it:
 ///  * `peakDb` (white): recent peak-hold value, decays at the rate set in
-///    `MixerState.peakDecayDbPerSecond`.
+///    `MixerState.decayDbPerSecond`.
 ///  * `maxPeakDb` (red): all-time max since the last "Clear peaks" — useful
 ///    for gain staging over a long take.
 /// Above the track, in the fader knob's inset, sits an over LED that lights

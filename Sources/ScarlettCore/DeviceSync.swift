@@ -15,14 +15,19 @@ public final class DeviceSync: @unchecked Sendable {
     // Guarded by `lock`.
     private let lock = NSLock()
     private var target: DeviceImage = [:]
+    /// What the interface holds as far as known.  Missing: not known.
     private var sent: DeviceImage = [:]
+    /// To be sent even though `sent` says it's there.
+    private var stale: Set<DeviceControl> = []
     private var isStopped = false
 
     // Only used on `queue`.
-    private var failures = 0
+    private var failures: [DeviceControl: Int] = [:]
+    private var isRetryScheduled = false
     private static let maxRetries = 3
 
-    /// `onFailure` runs on the USB queue, once, after the last retry.
+    /// `onFailure` runs on the USB queue: once for a control that still fails
+    /// after its retries, until it works again, and for failed `perform`s.
     public init(device: ScarlettDevice, retryDelay: TimeInterval = 1,
                 onFailure: @escaping @Sendable (Error) -> Void = { _ in }) {
         self.device = device
@@ -33,7 +38,7 @@ public final class DeviceSync: @unchecked Sendable {
     /// Set what these controls should hold; others keep their target.
     public func set(_ image: DeviceImage) {
         lock.withLock { target.merge(image) { $1 } }
-        queue.async { self.failures = 0; self.sendDifferences() }
+        queue.async { if !self.isRetryScheduled { self.sendDifferences() } }
     }
 
     /// Set these controls and send them even if nothing seems to have
@@ -41,82 +46,142 @@ public final class DeviceSync: @unchecked Sendable {
     public func setAndResend(_ image: DeviceImage) {
         lock.withLock { target.merge(image) { $1 } }
         queue.async {
-            self.lock.withLock { for control in image.keys { self.sent[control] = nil } }
-            self.readSources()
-            self.failures = 0
+            self.lock.withLock {
+                for control in image.keys {
+                    // Sources can be read back, so those that match stay.
+                    if control.isSource { self.sent[control] = nil } else { self.stale.insert(control) }
+                }
+            }
+            if !self.isRetryScheduled { self.sendDifferences() }
+        }
+    }
+
+    /// Take the bytes `read` gets from the interface as what it holds and
+    /// should hold.  Nothing is sent meanwhile, and a control that is set
+    /// meanwhile keeps its new target.
+    public func adopt(_ read: (ScarlettDevice) -> DeviceImage) {
+        queue.sync {
+            let before = lock.withLock { target }
+            let image = read(device)
+            lock.withLock {
+                sent.merge(image) { $1 }
+                stale.subtract(image.keys)
+                for (control, bytes) in image where target[control] == before[control] { target[control] = bytes }
+            }
+        }
+    }
+
+    /// What the interface holds, as last sent or adopted.
+    public var lastSent: DeviceImage { lock.withLock { sent } }
+
+    /// Run a transfer after what was set so far.
+    public func perform(_ work: @escaping @Sendable (ScarlettDevice) throws -> Void) {
+        queue.async {
+            guard !self.lock.withLock({ self.isStopped }) else { return }
             self.sendDifferences()
+            do { try work(self.device) } catch ScarlettError.writesBlocked {} catch { self.onFailure(error) }
         }
     }
 
-    /// Take these bytes, just read from the interface, as what it holds and
-    /// should hold.
-    public func adopt(_ image: DeviceImage) {
-        lock.withLock {
-            target.merge(image) { $1 }
-            sent.merge(image) { $1 }
+    /// Run a transfer that needs the interface to hold everything set so far.
+    /// Throws, without running it, if something couldn't be sent.
+    public func performWhenSent(_ work: @escaping @Sendable (ScarlettDevice) throws -> Void) async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            queue.async {
+                self.sendDifferences()
+                done.resume(with: Result {
+                    guard self.device.writesAllowed else { throw ScarlettError.writesBlocked }
+                    guard self.lock.withLock({ !self.isStopped && self.pending.isEmpty }) else {
+                        throw ScarlettError.changesNotSent
+                    }
+                    try work(self.device)
+                })
+            }
         }
     }
 
-    /// The bytes last sent (or adopted) for a control.
-    public func lastSent(_ control: DeviceControl) -> [UInt8]? { lock.withLock { sent[control] } }
-
-    /// Run a transfer after everything set so far has been sent.
-    public func perform(_ work: @escaping @Sendable (ScarlettDevice) -> Void) {
-        queue.async { work(self.device) }
+    /// Wait until everything set so far has been tried, but not for retries.
+    public func waitUntilSent(timeout: TimeInterval = 2) {
+        let done = DispatchSemaphore(value: 0)
+        queue.async {
+            self.sendDifferences()
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + timeout)
     }
-
-    /// Wait until everything set so far has been sent.
-    public func waitUntilSent() { queue.sync {} }
 
     /// The interface is gone: drop what hasn't been sent.
     public func stop() { lock.withLock { isStopped = true } }
 
     // MARK: - Sending (on `queue`)
 
-    /// Sources can be read on every model, so what the interface has decides
-    /// whether a channel needs to be silenced first.
-    private func readSources() {
-        let sources = lock.withLock { target.keys.filter { if case .source = $0 { true } else { false } } }
-        for control in sources {
-            guard let bytes = try? device.read(control) else { continue }
-            lock.withLock { if sent[control] == nil { sent[control] = bytes } }
-        }
+    /// Call with `lock` held.
+    private var pending: DeviceImage {
+        target.filter { sent[$0.key] != $0.value || stale.contains($0.key) }
     }
 
     private func sendDifferences() {
+        readUnknownSources()
+        // Controls that keep failing don't hold up the others.
+        var skipped: Set<DeviceControl> = []
         while let (control, bytes) = lock.withLock({
-            isStopped ? nil : Self.nextWrite(from: sent, to: target)
+            isStopped ? nil : Self.nextWrite(pending, sent: sent, skipping: skipped)
         }) {
             do {
                 try device.write(control, bytes)
-                lock.withLock { sent[control] = bytes }
-                failures = 0
+                lock.withLock {
+                    sent[control] = bytes
+                    stale.remove(control)
+                }
+                failures[control] = nil
             } catch ScarlettError.writesBlocked {
                 return
             } catch {
-                retry(after: error)
-                return
+                // It may have arrived all the same.  A source can be read
+                // back; if not, it's taken to be the old one, so that no
+                // other channel gets that.
+                let held = control.isSource ? (try? device.read(control)) ?? lastSent[control] : nil
+                lock.withLock {
+                    sent[control] = held
+                    stale.insert(control)
+                }
+                failures[control, default: 0] += 1
+                if failures[control]! <= Self.maxRetries { return scheduleRetry() }
+                if failures[control]! == Self.maxRetries + 1 { onFailure(error) }
+                skipped.insert(control)
             }
         }
     }
 
-    private func retry(after error: Error) {
-        failures += 1
-        guard failures <= Self.maxRetries else { return onFailure(error) }
-        queue.asyncAfter(deadline: .now() + retryDelay) { self.sendDifferences() }
+    private func scheduleRetry() {
+        guard !isRetryScheduled else { return }
+        isRetryScheduled = true
+        queue.asyncAfter(deadline: .now() + retryDelay) {
+            self.isRetryScheduled = false
+            self.sendDifferences()
+        }
     }
 
-    /// The next control to write, or nil when nothing differs.
-    static func nextWrite(from sent: DeviceImage, to target: DeviceImage) -> (DeviceControl, [UInt8])? {
-        let pending = target.filter { sent[$0.key] != $0.value }
-        guard !pending.isEmpty else { return nil }
+    /// Sources can be read on every model, so what the interface has decides
+    /// whether a channel needs to be silenced first.
+    private func readUnknownSources() {
+        let unknown = lock.withLock { isStopped ? [] : target.keys.filter { $0.isSource && sent[$0] == nil } }
+        for control in unknown {
+            guard let bytes = try? device.read(control) else { continue }
+            lock.withLock { sent[control] = bytes }
+        }
+    }
 
+    /// The next of the pending controls to write, or nil when none is left.
+    static func nextWrite(_ pending: DeviceImage, sent: DeviceImage,
+                          skipping skipped: Set<DeviceControl>) -> (DeviceControl, [UInt8])? {
         // Sources about to change, by channel, and the bytes they'll hold.
         var sources: [Int: [UInt8]] = [:]
         for case (.source(let channel), let bytes) in pending { sources[channel] = bytes }
 
         var best: (rank: Int, control: DeviceControl, bytes: [UInt8])?
         func consider(_ rank: Int, _ control: DeviceControl, _ bytes: [UInt8]) {
+            guard !skipped.contains(control) else { return }
             if best == nil || rank < best!.rank { best = (rank, control, bytes) }
         }
 
@@ -131,7 +196,7 @@ public final class DeviceSync: @unchecked Sendable {
                     consider(4, control, bytes)   // not known: before routing opens anything
                     continue
                 }
-                consider(new < old ? 0 : 6, control, bytes)
+                consider(new < old ? 0 : new == old ? 4 : 6, control, bytes)
             case .source(let channel):
                 // The interface plays a source twice if two channels hold it,
                 // so take it off the old channel first.

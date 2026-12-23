@@ -119,7 +119,7 @@ struct PresetsView: View {
             Text(loadErrorMessage ?? "Unknown error")
         }
         .resetConfirmation(isPresented: $confirmFactoryDefault, state: state,
-                           title: "Load \(MixerState.factoryDefaultName)?", confirm: "Load")
+                           title: "Load \(MixerState.standardSetupName)?", confirm: "Load")
     }
 
     /// A card's body, stretched to fill its half of the row so both cards
@@ -233,7 +233,7 @@ struct PresetsView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(MixerState.factoryDefaultName)
+                    Text(MixerState.standardSetupName)
                         .font(.subheadline.bold()).foregroundStyle(Theme.textPrimary)
                     if state.loadedPreset?.source == .factoryDefault {
                         LoadedBadge(modified: state.loadedPresetModified)
@@ -283,7 +283,7 @@ struct PresetsView: View {
                     }
                     Text(Self.dateFormatter.string(from: preset.createdAt))
                         .font(.caption2).foregroundStyle(Theme.textSecondary)
-                    Text(state.presetDeviceLabel(preset))
+                    Text(preset.deviceName)
                         .font(.caption2).foregroundStyle(Theme.textSecondary)
                 }
                 .help("Click to rename")

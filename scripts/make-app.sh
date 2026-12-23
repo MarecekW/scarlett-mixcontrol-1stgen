@@ -4,7 +4,6 @@
 # Run from the repo root:
 #
 #   ./scripts/make-app.sh         (release build)
-#   ./scripts/make-app.sh --debug (debug build)
 #   ./scripts/make-app.sh --dev   (separate development app: own preferences,
 #                                  reads from the interface but never writes
 #                                  unless SCARLETT_ALLOW_WRITES=1 is set)
@@ -17,13 +16,11 @@
 set -euo pipefail
 
 CONFIG="release"
-if [[ "${1:-}" == "--debug" ]]; then
-  CONFIG="debug"
-fi
-DEV_BUILD=false
-if [[ "${1:-}" == "--dev" ]]; then
-  DEV_BUILD=true
-fi
+case "$*" in
+  "")    DEV_BUILD=false ;;
+  --dev) DEV_BUILD=true ;;
+  *)     echo "Usage: $0 [--dev]" >&2; exit 2 ;;
+esac
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_ROOT="$REPO_ROOT/build"
@@ -114,7 +111,6 @@ cat > "$CONTENTS/Info.plist" <<EOF
     <!-- Starts as a menu bar app; AppController switches to a regular app
          with a Dock icon when "Show in Dock" is on (the default). -->
     <key>LSUIElement</key>            <true/>
-    <key>ScarlettDevelopmentBuild</key><$DEV_BUILD/>
 </dict>
 </plist>
 EOF

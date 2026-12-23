@@ -11,6 +11,8 @@ public enum ScarlettError: Error, CustomStringConvertible {
     case invalidArgument(String)
     /// This build may only read from the interface.
     case writesBlocked
+    /// Something the user set couldn't be sent.
+    case changesNotSent
 
     public var description: String {
         switch self {
@@ -26,6 +28,8 @@ public enum ScarlettError: Error, CustomStringConvertible {
             return "invalid argument: \(m)"
         case .writesBlocked:
             return "writing to the interface is turned off in this build"
+        case .changesNotSent:
+            return "some changes couldn't be sent to the interface"
         }
     }
 }
@@ -57,14 +61,14 @@ public final class ScarlettDevice {
 
     private let transport: ControlTransport
 
-    public init(profile: DeviceProfile, transport: ControlTransport, writesAllowed: Bool = true) {
+    public init(profile: DeviceProfile, transport: ControlTransport, writesAllowed: Bool) {
         self.profile = profile
         self.transport = transport
         self.writesAllowed = writesAllowed
     }
 
     /// Open the first 1st-gen Scarlett found on the bus.
-    public convenience init(writesAllowed: Bool = true) throws {
+    public convenience init(writesAllowed: Bool) throws {
         let usb = try USBControlTransport()
         self.init(profile: usb.profile, transport: usb, writesAllowed: writesAllowed)
     }

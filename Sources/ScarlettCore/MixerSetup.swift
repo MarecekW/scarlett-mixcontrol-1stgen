@@ -7,7 +7,8 @@ import Foundation
 /// Mixes are the device's single buses (M1, M2, …).  Two neighbours form a
 /// stereo mix unless the pair is in `splitMixPairs`; a stereo mix is stored in
 /// its left bus.  In the same way a linked channel pair is stored in its left
-/// channel.
+/// channel.  The other half's settings are always `Send()`, so setups that
+/// look the same are equal.
 public struct MixerSetup: Codable, Equatable, Sendable {
     public struct Send: Codable, Equatable, Sendable {
         /// Fader, `MixGain.floorDb` (off) … `MixGain.maxDb`.
@@ -30,7 +31,8 @@ public struct MixerSetup: Codable, Equatable, Sendable {
     }
 
     public struct Channel: Codable, Equatable, Sendable {
-        public var source: SignalSource = .off
+        /// Change it with `setSource`, so no two channels have the same one.
+        public internal(set) var source: SignalSource = .off
         /// Empty: show the source's name.
         public var name = ""
         /// Palette index; nil = no colour chosen.
@@ -66,7 +68,7 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         )
     }
 
-    /// Whether this fits the model: right product, sizes and pair numbers.
+    /// Whether this fits the model and has only values the app can make.
     /// Check anything that was read from disk.
     public func isValid(for profile: DeviceProfile) -> Bool {
         productID == profile.productID
@@ -74,7 +76,9 @@ public struct MixerSetup: Codable, Equatable, Sendable {
             && mixes.count == profile.mixBusCount
             && channels.allSatisfy { $0.sends.count == profile.mixBusCount
                 && profile.supportedWireByte(for: $0.source) != nil
-                && $0.sends.allSatisfy { $0.level.isFinite && $0.pan.isFinite && $0.width.isFinite } }
+                && $0.sends.allSatisfy { (MixGain.floorDb...MixGain.maxDb).contains($0.level)
+                    && (-1...1).contains($0.pan) && (0...1).contains($0.width) } }
+            && Set(playedSources).count == playedSources.count
             && linkedChannels.allSatisfy { $0.isMultiple(of: 2) && channels.indices.contains($0 + 1) }
             && splitMixPairs.allSatisfy { (0..<profile.stereoPairCount).contains($0) }
             && outputs.allSatisfy { output, source in
@@ -82,6 +86,8 @@ public struct MixerSetup: Codable, Equatable, Sendable {
                     && profile.supportedWireByte(for: source) != nil
             }
     }
+
+    private var playedSources: [SignalSource] { channels.map(\.source).filter { $0 != .off } }
 
     // MARK: - Pairs
 
@@ -124,13 +130,12 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         let level = self[channel, bus].level
         let sides = sideFactors(channel: channel, bus: bus)
         let factor: Double
-        if !isStereoMix(bus) || !mono {
-            factor = bus.isMultiple(of: 2) ? sides.left : sides.right
-        } else {
+        if mono && isStereoMix(bus) {
             factor = (sides.left + sides.right) / 2
+        } else {
+            factor = bus.isMultiple(of: 2) ? sides.left : sides.right
         }
-        guard level > MixGain.floorDb, factor > 0 else { return MixGain.floorDb }
-        return max(MixGain.floorDb, level + 20 * log10(factor))
+        return MixGain.sum(level, MixGain.db(factor: factor))
     }
 
     /// How a channel's signal is spread over the two buses, before its fader.
@@ -168,6 +173,7 @@ public struct MixerSetup: Codable, Equatable, Sendable {
             channels[right].source = partner
         }
         linkedChannels.insert(left)
+        clearHiddenSends()
     }
 
     /// Split a linked pair into two channels that sound the same as before.
@@ -179,6 +185,7 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         for ch in [left, left + 1] {
             for bus in mixes.indices { channels[ch].sends[bus] = before.unlinkedSend(channel: ch, bus: bus) }
         }
+        clearHiddenSends()
     }
 
     /// The settings that give one channel of a linked pair the gains it has.
@@ -188,8 +195,7 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         // Worked out at 0 dB, so a fader that's off keeps its pan.
         let shape = MixGain.levelAndPan(leftDb: MixGain.db(factor: sides.left),
                                         rightDb: MixGain.db(factor: sides.right))
-        let isSilent = send.level <= MixGain.floorDb || shape.level <= MixGain.floorDb
-        send.level = isSilent ? MixGain.floorDb : max(MixGain.floorDb, send.level + shape.level)
+        send.level = MixGain.sum(send.level, shape.level)
         send.pan = shape.pan
         send.width = 1
         return send
@@ -214,11 +220,23 @@ public struct MixerSetup: Codable, Equatable, Sendable {
 
     /// Whether joining two mono mixes would lose settings of the right one.
     public func joiningLosesSettings(pair: Int) -> Bool {
-        strips.contains { channels[$0].sends[pair * 2] != channels[$0].sends[pair * 2 + 1] }
+        splitMixPairs.contains(pair) && strips.contains { channels[$0].sends[pair * 2] != channels[$0].sends[pair * 2 + 1] }
     }
 
     /// Make two mono mixes one stereo mix with the left one's settings.
-    public mutating func joinMix(pair: Int) { splitMixPairs.remove(pair) }
+    public mutating func joinMix(pair: Int) {
+        splitMixPairs.remove(pair)
+        clearHiddenSends()
+    }
+
+    /// Reset the settings of the half of each pair that isn't used.
+    mutating func clearHiddenSends() {
+        for ch in channels.indices {
+            for bus in mixes.indices where strip(of: ch) != ch || mix(of: bus) != bus {
+                channels[ch].sends[bus] = Send()
+            }
+        }
+    }
 
     // MARK: - Sources
 
@@ -241,8 +259,26 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         }
     }
 
-    /// Link without changing any setting, for state that already is a pair.
-    mutating func markLinked(_ left: Int) { linkedChannels.insert(left) }
+    /// Link two channels that already sound like one stereo strip: hard left
+    /// and right with the same switches, in every mix.  Different levels
+    /// become balance, so every gain stays as it is.  False if they don't.
+    mutating func linkIfPlainStereo(left: Int) -> Bool {
+        let right = left + 1
+        let isPlain = mixTabs.allSatisfy {
+            let l = channels[left].sends[$0], r = channels[right].sends[$0]
+            return MixGain.db(factor: 1 + l.pan) <= MixGain.floorDb && MixGain.db(factor: 1 - r.pan) <= MixGain.floorDb && l.isMuted == r.isMuted && l.isSoloed == r.isSoloed
+        }
+        guard isPlain else { return false }
+        for bus in mixTabs {
+            let merged = MixGain.levelAndPan(leftDb: channels[left].sends[bus].level,
+                                             rightDb: channels[right].sends[bus].level)
+            channels[left].sends[bus].level = merged.level
+            channels[left].sends[bus].pan = merged.pan
+        }
+        linkedChannels.insert(left)
+        clearHiddenSends()
+        return true
+    }
 
     // MARK: - Copying
 
@@ -251,6 +287,50 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         guard isStereoMix(source) == isStereoMix(destination), mix(of: source) != mix(of: destination)
         else { return }
         for ch in strips { self[ch, destination] = self[ch, source] }
+    }
+
+    /// This setup with another one's mix names and colours, or channel
+    /// colours, where it has none at all: presets from before those existed
+    /// shouldn't clear them.
+    public func keepingAppearance(of other: MixerSetup) -> MixerSetup {
+        guard productID == other.productID else { return self }
+        var result = self
+        if mixes.allSatisfy({ $0 == Mix() }) { result.mixes = other.mixes }
+        if channels.allSatisfy({ $0.color == nil }) {
+            for ch in channels.indices { result.channels[ch].color = other.channels[ch].color }
+        }
+        return result
+    }
+}
+
+// Missing values get their default, so setups saved before a setting existed
+// still load.
+extension MixerSetup.Send {
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(level: try values.decodeIfPresent(Double.self, forKey: .level) ?? 0,
+                  pan: try values.decodeIfPresent(Double.self, forKey: .pan) ?? 0,
+                  width: try values.decodeIfPresent(Double.self, forKey: .width) ?? 1,
+                  isMuted: try values.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false,
+                  isSoloed: try values.decodeIfPresent(Bool.self, forKey: .isSoloed) ?? false)
+    }
+}
+
+extension MixerSetup.Channel {
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        source = try values.decodeIfPresent(SignalSource.self, forKey: .source) ?? .off
+        name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
+        color = try values.decodeIfPresent(Int.self, forKey: .color)
+        sends = try values.decode([MixerSetup.Send].self, forKey: .sends)
+    }
+}
+
+extension MixerSetup.Mix {
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
+        color = try values.decodeIfPresent(Int.self, forKey: .color)
     }
 }
 

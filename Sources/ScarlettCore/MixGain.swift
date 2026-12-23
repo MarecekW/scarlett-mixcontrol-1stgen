@@ -22,8 +22,14 @@ public enum MixGain {
         db <= floorDb ? 0 : pow(10, db / 20)
     }
 
+    /// Factors of 0.0001 (−80 dB) and less are off.
     public static func db(factor: Double) -> Double {
-        factor <= 0 ? floorDb : max(floorDb, 20 * log10(factor))
+        factor <= 0.0001 ? floorDb : 20 * log10(factor)
+    }
+
+    /// Two gains in a row; off if either is.
+    public static func sum(_ a: Double, _ b: Double) -> Double {
+        min(a, b) <= floorDb ? floorDb : max(floorDb, a + b)
     }
 
     /// Pan (-1 left … +1 right) of one channel, or balance of a stereo pair:

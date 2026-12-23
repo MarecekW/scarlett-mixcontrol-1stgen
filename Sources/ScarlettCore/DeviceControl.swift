@@ -14,7 +14,7 @@ public enum DeviceControl: Hashable, Sendable {
     /// What the Mac records on a USB input (0-based).
     case usbInput(Int)
 
-    var address: (index: UInt16, value: UInt16) {
+    public var address: (index: UInt16, value: UInt16) {
         switch self {
         case .source(let channel):        return (0x3200, 0x0600 + UInt16(channel))
         case .gain(let channel, let bus): return (0x3c00, 0x0100 + UInt16(channel << 3) + UInt16(bus & 0x07))
@@ -25,6 +25,8 @@ public enum DeviceControl: Hashable, Sendable {
         case .usbInput(let channel):      return (0x3400, UInt16(channel))
         }
     }
+
+    var isSource: Bool { if case .source = self { true } else { false } }
 
     /// How loud these bytes make the control, for the controls that set a
     /// level; nil for routing.

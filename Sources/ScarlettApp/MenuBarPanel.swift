@@ -507,7 +507,7 @@ private struct MenuBarPresetRow: View {
 
     private var presets: [ScarlettPreset] {
         state.presets
-            .filter { state.effectiveProductID(for: $0) == state.profile.productID }
+            .filter { $0.setup.productID == state.profile.productID }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 

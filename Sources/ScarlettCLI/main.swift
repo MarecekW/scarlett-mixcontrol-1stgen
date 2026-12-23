@@ -176,7 +176,7 @@ func main() throws {
     let cmd = raw[1]
     let args = Array(raw.dropFirst(2))
 
-    let dev = try ScarlettDevice()
+    let dev = try ScarlettDevice(writesAllowed: true)
 
     switch cmd {
     case "state":
@@ -246,7 +246,7 @@ func main() throws {
         print("\(dev.profile.displayName)")
         func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined(separator: " ") }
         print("capture channel -> bytes (wValue = channel, wIndex 0x3400)")
-        for channel in 0..<(dev.profile.captureChannelCount + dev.profile.loopbackChannelCount) {
+        for channel in 0..<dev.profile.usbInputCount {
             let reply = try? dev.controlIn(cmd: 0x01, value: UInt16(channel), index: 0x3400, length: 2)
             print(String(format: "  capture %2d: %@", channel + 1, reply.map(hex) ?? "(no reply)"))
         }

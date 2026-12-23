@@ -172,7 +172,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 6) {
                 statusBadge
                 if state.isConnected {
-                    Text("Firmware \(state.firmware)").font(.caption2).foregroundStyle(Theme.textSecondary)
+                    Text("Firmware \(state.firmware.map(String.init) ?? "—")").font(.caption2).foregroundStyle(Theme.textSecondary)
                 }
                 Text("App \(AppInfo.displayVersion)")
                     .font(.caption2)
@@ -407,7 +407,7 @@ struct RoutingView: View {
 
                 Panel(title: "USB capture (what your DAW sees)") {
                     VStack(spacing: 8) {
-                        let capturePairs = (state.profile.captureChannelCount + 1) / 2
+                        let capturePairs = (state.usbInputCount + 1) / 2
                         ForEach(0..<capturePairs, id: \.self) { pair in
                             stereoCaptureRow(
                                 "DAW input \(pair*2 + 1)+\(pair*2 + 2)",
@@ -650,13 +650,13 @@ struct DeviceView: View {
     private var hardwareRows: [InfoGrid.Row] {
         // Use the detected device's profile when one is connected, else
         // fall back to the 8i6 (the primary target).
-        let profile = state.device?.profile ?? .scarlett8i6
+        let profile = state.profile
         return [
             .init(label: "Model",        value: profile.modelName),
             .init(label: "Generation",   value: profile.isSupported
                   ? "1st Gen (supported)"
                   : "1st Gen — detected, not supported in this build"),
-            .init(label: "Firmware",     value: state.isConnected ? state.firmware : "—"),
+            .init(label: "Firmware",     value: state.isConnected ? state.firmware.map(String.init) ?? "—" : "—"),
             .init(label: "Serial",       value: state.isConnected ? (state.serial ?? "Not available on this unit") : "—"),
             .init(label: "Vendor",       value: "Focusrite (0x1235)"),
             .init(label: "Product",      value: String(format: "0x%04X", profile.productID)),

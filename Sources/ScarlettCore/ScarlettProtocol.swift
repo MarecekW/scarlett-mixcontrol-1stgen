@@ -292,7 +292,8 @@ public func attenuationBytes(db: Double) -> [UInt8] {
 
 /// Mixer-matrix per-cell gain: -128 .. +6 dB → 2 bytes LE.
 public func gainBytes(db: Double) -> [UInt8] {
-    var v = Int(floor(db + 0.5))
+    // The small extra keeps halves rounding up after a trip through pan maths.
+    var v = Int(floor(db + 0.5 + 1e-6))
     if v <= -128 { return [0x00, 0x80] }
     if v > 6     { return [0x00, 0x06] }
     if v >= 0    { return [0x00, UInt8(v)] }
@@ -301,8 +302,12 @@ public func gainBytes(db: Double) -> [UInt8] {
     return [0x00, UInt8(v)]
 }
 
-let muteBytes:   [UInt8] = [0x01, 0x00]
-let unmuteBytes: [UInt8] = [0x00, 0x00]
+public func muteBytes(_ muted: Bool) -> [UInt8] { [muted ? 1 : 0, 0] }
+
+/// Inverse of `attenuationBytes`: [0, 0] is 0 dB, [0, 0x80] is -128 dB.
+public func attenuationDb(_ bytes: [UInt8]) -> Double {
+    Double(Int16(bitPattern: UInt16(bytes[0]) | UInt16(bytes[1]) << 8)) / 256
+}
 
 // MARK: - Hardware monitor section
 
@@ -318,11 +323,17 @@ public struct HardwareMonitorState: Equatable, Sendable {
         self.dim = dim
         self.mute = mute
     }
+
+    /// The Monitor level this asks for.  The 18i20 only reports its front
+    /// panel; the host has to apply it, as the original MixControl did.
+    public func monitorDb(dimDb: Double) -> Double {
+        mute ? -128 : min(0, max(-128, potAttenuationDb - (dim ? dimDb : 0)))
+    }
 }
 
 // MARK: - Peak readings
 
-public struct PeakReading {
+public struct PeakReading: Equatable {
     public var inputs: [Double]   // 18 meter slots; how many are meaningful depends on the device
     public var daw: [Double]      // 6 values
     public var mixer: [Double]    // 8 values
@@ -424,7 +435,7 @@ extension ScarlettDevice {
             cmd: 0x01,
             value: 0x0100 + bus.rawValue,
             index: 0x0a00,
-            data: muted ? muteBytes : unmuteBytes
+            data: muteBytes(muted)
         )
     }
 
@@ -463,7 +474,7 @@ extension ScarlettDevice {
         guard profile.physicalOutputs.contains(where: { $0.wValue == outputWValue }) else {
             throw ScarlettError.invalidArgument("output \(outputWValue) is not supported by \(profile.displayName)")
         }
-        try write(.outputMute(outputWValue), muted ? muteBytes : unmuteBytes)
+        try write(.outputMute(outputWValue), muteBytes(muted))
     }
 
     public func getOutputAttenuation(outputWValue: UInt16) throws -> Double {
@@ -553,7 +564,7 @@ extension ScarlettDevice {
     /// `0x3300` physical-output routes): it sets what gets sent back to
     /// the host as a DAW input.
     public func setCaptureRoute(channel: Int, from source: MixBus) throws {
-        let maxCh = profile.captureChannelCount + profile.loopbackChannelCount - 1
+        let maxCh = profile.usbInputCount - 1
         guard (0...maxCh).contains(channel) else {
             throw ScarlettError.invalidArgument("capture channel must be 0..\(maxCh)")
         }
@@ -582,7 +593,7 @@ extension ScarlettDevice {
 
     /// Raw wire byte of what feeds USB capture channel `channel` (0-based), as
     /// the device reports it.  Decide whether to trust it with
-    /// `DeviceProfile.trustedCaptureRoutes(replies:)`.
+    /// `DeviceProfile.trustedRouting(replies:)`.
     public func getCaptureRouteByte(channel: Int) throws -> UInt8 {
         let r = try read(.usbInput(channel))
         return r[0]

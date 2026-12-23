@@ -1,7 +1,11 @@
 import Foundation
 
 extension DeviceProfile {
-    /// Focusrite's own default mixer sources, by matrix channel.
+    /// The 8i6 and 6i6: four analog inputs and no ADAT.
+    var isCompact: Bool { !sources.contains { $0.displayName.hasPrefix("ADAT") } }
+
+    /// What the matrix channels start with: Focusrite's own defaults on the
+    /// large models, and what this app always used on the compact ones.
     public var standardMixerSources: [SignalSource] {
         let analog: [SignalSource] = [.analog1, .analog2, .analog3, .analog4,
                                       .analog5, .analog6, .analog7, .analog8]
@@ -16,10 +20,6 @@ extension DeviceProfile {
                 + Array(repeating: .off, count: 8) + daw + [.off, .off]
         }
     }
-
-    /// Whether Monitor and Phones start on the first mix.  The compact models
-    /// start on DAW 1/2 instead, so the Mac plays straight away.
-    var standardOutputsPlayMix: Bool { sources.contains { $0.displayName.hasPrefix("ADAT") } }
 
     /// Labels of the pairs people listen on: Monitor and every Phones pair.
     public var listeningPairLabels: Set<String> {
@@ -36,7 +36,8 @@ extension MixerSetup {
             setup.channels[channel].source = source
         }
         if let daw = setup.channels.firstIndex(where: { $0.source == .daw1 }) { setup.link(channel: daw) }
-        let sides: (left: MixBus, right: MixBus) = profile.standardOutputsPlayMix ? (.m1, .m2) : (.daw1, .daw2)
+        // The compact models start with the Mac on their outputs, not a mix.
+        let sides: (left: MixBus, right: MixBus) = profile.isCompact ? (.daw1, .daw2) : (.m1, .m2)
         for output in profile.physicalOutputs {
             let isPlaying = profile.listeningPairLabels.contains(output.pairLabel)
             setup.outputs[output.wValue] = isPlaying ? (output.isLeft ? sides.left : sides.right) : .off

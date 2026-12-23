@@ -12,10 +12,6 @@ final class DeviceSyncTests: XCTestCase {
                    retryDelay: retryDelay, onFailure: onFailure)
     }
 
-    private func stored(_ control: DeviceControl) -> [UInt8] {
-        usb.stored(index: control.address.index, value: control.address.value)
-    }
-
     private func position(_ control: DeviceControl, _ bytes: [UInt8]? = nil) -> Int? {
         usb.writes.firstIndex {
             $0.address == .init(index: control.address.index, value: control.address.value)
@@ -24,7 +20,20 @@ final class DeviceSyncTests: XCTestCase {
     }
 
     private func assertHolds(_ image: DeviceImage, line: UInt = #line) {
-        for (control, bytes) in image { XCTAssertEqual(stored(control), bytes, "\(control)", line: line) }
+        for (control, bytes) in image { XCTAssertEqual(usb.stored(control), bytes, "\(control)", line: line) }
+    }
+
+    private func waitFor(line: UInt = #line, _ condition: () -> Bool) {
+        let end = Date() + 2
+        while !condition(), Date() < end { usleep(2000) }
+        XCTAssertTrue(condition(), line: line)
+    }
+
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 0
+        var count: Int { lock.withLock { value } }
+        func add() { lock.withLock { value += 1 } }
     }
 
     func testOnlyDifferencesAreSent() {
@@ -48,8 +57,8 @@ final class DeviceSyncTests: XCTestCase {
         sync.setAndResend(image)
         sync.waitUntilSent()
         let level = DeviceControl.gain(channel: 0, bus: 0), source = DeviceControl.source(channel: 0)
-        usb.preset(index: level.address.index, value: level.address.value, [0, 0x80])
-        usb.preset(index: source.address.index, value: source.address.value, [0xff, 0])
+        usb.preset(level, [0, 0x80])
+        usb.preset(source, [0xff, 0])
         sync.setAndResend(image)
         sync.waitUntilSent()
         assertHolds(image)
@@ -68,9 +77,7 @@ final class DeviceSyncTests: XCTestCase {
     func testMatchingSourcesAreNotInterrupted() {
         let setup = MixerSetup.standard(for: profile)
         let image = setup.image(for: profile)
-        for (control, bytes) in image {
-            usb.preset(index: control.address.index, value: control.address.value, bytes)
-        }
+        usb.preset(image)
         let sync = makeSync()
         sync.setAndResend(image)
         sync.waitUntilSent()
@@ -125,25 +132,112 @@ final class DeviceSyncTests: XCTestCase {
         let image = MixerSetup.standard(for: profile).image(for: profile)
         sync.setAndResend(image)
         sync.waitUntilSent()
-        XCTAssertNil(sync.lastSent(.output(0)))
+        XCTAssertNil(sync.lastSent[.output(0)])
         usb.fail(nil)
-        let done = expectation(description: "retried")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { done.fulfill() }
-        wait(for: [done], timeout: 2)
-        sync.waitUntilSent()
+        waitFor { sync.lastSent == image }
         assertHolds(image)
     }
 
-    func testGivesUpAfterAFewRetriesAndReportsOnce() {
-        let failed = expectation(description: "reported")
-        let sync = makeSync { _ in failed.fulfill() }
+    func testAFailingControlIsReportedOnceAndRecovers() {
+        let reports = Counter()
+        let sync = makeSync { _ in reports.add() }
         usb.fail { _ in true }
-        sync.set([.output(0): [0, 0]])
-        wait(for: [failed], timeout: 2)
+        for level in 1...30 { sync.set([.outputLevel(0): attenuationBytes(db: Double(-level))]) }
+        waitFor { reports.count == 1 }
+        for level in 1...30 { sync.set([.outputLevel(0): attenuationBytes(db: Double(-level))]) }
+        sync.waitUntilSent()
+        XCTAssertEqual(reports.count, 1)
         usb.fail(nil)
         sync.set([.output(1): [1, 0]])
         sync.waitUntilSent()
-        assertHolds([.output(0): [0, 0], .output(1): [1, 0]])
+        assertHolds([.outputLevel(0): attenuationBytes(db: -30), .output(1): [1, 0]])
+    }
+
+    func testAControlThatAlwaysFailsDoesNotHoldUpTheOthers() {
+        let sync = makeSync()
+        let broken = DeviceControl.gain(channel: 0, bus: 7)
+        usb.fail { $0 == .init(index: broken.address.index, value: broken.address.value) }
+        var image = MixerSetup.standard(for: profile).image(for: profile)
+        sync.setAndResend(image)
+        image[broken] = nil
+        waitFor { image.allSatisfy { sync.lastSent[$0.key] == $0.value } }
+        assertHolds(image)
+    }
+
+    func testAFailedWriteThatArrivedIsCorrected() {
+        let sync = makeSync(retryDelay: 60)
+        let level = DeviceControl.outputLevel(0)
+        sync.set([level: attenuationBytes(db: -40)])
+        sync.waitUntilSent()
+        usb.fail(writesArrive: true) { _ in true }
+        sync.set([level: attenuationBytes(db: 0)])
+        sync.waitUntilSent()
+        usb.fail(nil)
+        sync.set([level: attenuationBytes(db: -40)])
+        sync.waitUntilSent()
+        assertHolds([level: attenuationBytes(db: -40)])
+    }
+
+    func testResendingRaisesLevelsLast() {
+        let sync = makeSync()
+        var setup = MixerSetup.standard(for: profile)
+        setup[0, 2].level = -40
+        setup.outputs[2] = .m3
+        sync.setAndResend(setup.image(for: profile))
+        sync.waitUntilSent()
+        usb.clearWrites()
+        setup[0, 2].level = 0
+        setup.outputs[2] = .m1
+        sync.setAndResend(setup.image(for: profile))
+        sync.waitUntilSent()
+        XCTAssertLessThan(position(.output(2))!, position(.gain(channel: 0, bus: 2), [0, 0])!)
+    }
+
+    func testAdoptingKeepsAChangeMadeMeanwhile() {
+        let sync = makeSync()
+        let level = DeviceControl.outputLevel(0), mute = DeviceControl.outputMute(0)
+        sync.adopt { _ in
+            sync.set([level: attenuationBytes(db: 0)])
+            return [level: attenuationBytes(db: -20), mute: muteBytes(true)]
+        }
+        sync.waitUntilSent()
+        assertHolds([level: attenuationBytes(db: 0)])
+        XCTAssertNil(position(mute))
+    }
+
+    func testWorkThatNeedsEverythingSentDoesNotRunWithoutIt() async throws {
+        let sync = makeSync(retryDelay: 60)
+        let runs = Counter()
+        usb.fail { $0.index == 0x3300 }
+        sync.set([.output(0): [0, 0]])
+        sync.waitUntilSent()
+        do {
+            try await sync.performWhenSent { _ in runs.add() }
+            XCTFail("ran")
+        } catch ScarlettError.changesNotSent {}
+        XCTAssertEqual(runs.count, 0)
+        // Doesn't wait for the retry.
+        usb.fail(nil)
+        try await sync.performWhenSent { _ in runs.add() }
+        XCTAssertEqual(runs.count, 1)
+        assertHolds([.output(0): [0, 0]])
+        sync.stop()
+        sync.perform { _ in runs.add() }
+        sync.waitUntilSent()
+        XCTAssertEqual(runs.count, 1)
+    }
+
+    func testAFailedOffKeepsTheSourceFromPlayingTwice() {
+        let sync = makeSync()
+        var setup = MixerSetup.standard(for: profile)
+        sync.setAndResend(setup.image(for: profile))
+        sync.waitUntilSent()
+        usb.fail { $0 == .init(index: 0x3200, value: 0x0600) }
+        setup.setSource(.analog1, channel: 9)
+        setup.outputs[0] = .daw1
+        sync.set(setup.image(for: profile))
+        waitFor { sync.lastSent[.output(0)] == [0, 0] }
+        XCTAssertEqual(usb.stored(.source(channel: 9)), [0xff, 0])
     }
 
     func testAStoppedSyncSendsNothingMore() {
@@ -158,7 +252,7 @@ final class DeviceSyncTests: XCTestCase {
         let sync = makeSync(writesAllowed: false)
         sync.set([.output(0): [0, 0]])
         sync.waitUntilSent()
-        XCTAssertNil(sync.lastSent(.output(0)))
+        XCTAssertNil(sync.lastSent[.output(0)])
     }
 
     func testAnUnknownOutputIsNotSent() {

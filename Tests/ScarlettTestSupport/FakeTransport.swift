@@ -30,6 +30,7 @@ public final class FakeTransport: ControlTransport, @unchecked Sendable {
     private var memory: [Address: [UInt8]] = [:]
     private var recorded: [Write] = []
     private var failing: (@Sendable (Address) -> Bool)?
+    private var failedWritesArrive = false
 
     public init(reads: Reads) { self.reads = reads }
 
@@ -47,16 +48,31 @@ public final class FakeTransport: ControlTransport, @unchecked Sendable {
         lock.withLock { memory[Address(index: index, value: value)] ?? [0, 0] }
     }
 
+    public func preset(_ control: DeviceControl, _ data: [UInt8]) {
+        preset(index: control.address.index, value: control.address.value, data)
+    }
+    public func preset(_ image: DeviceImage) { for (control, bytes) in image { preset(control, bytes) } }
+    public func stored(_ control: DeviceControl) -> [UInt8] {
+        stored(index: control.address.index, value: control.address.value)
+    }
+
     /// Make transfers to matching addresses fail; nil lets all through again.
-    public func fail(_ matching: (@Sendable (Address) -> Bool)?) {
-        lock.withLock { failing = matching }
+    /// With `writesArrive` a write takes effect although it reports an error,
+    /// as after a timeout.
+    public func fail(writesArrive: Bool = false, _ matching: (@Sendable (Address) -> Bool)?) {
+        lock.withLock {
+            failing = matching
+            failedWritesArrive = writesArrive
+        }
     }
 
     public func controlOut(cmd: UInt8, value: UInt16, index: UInt16, data: [UInt8]) throws {
         try lock.withLock {
             let address = Address(index: index, value: value)
-            if failing?(address) == true { throw Failure() }
+            let fails = failing?(address) == true
+            if fails, !failedWritesArrive { throw Failure() }
             memory[address] = data
+            if fails { throw Failure() }
             recorded.append(Write(cmd: cmd, address: address, data: data))
         }
     }

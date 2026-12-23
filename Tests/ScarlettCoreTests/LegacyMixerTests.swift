@@ -18,7 +18,7 @@ final class LegacyMixerTests: XCTestCase {
             pans: Array(repeating: Array(repeating: 0, count: pairs), count: 18),
             mutes: Array(repeating: false, count: 18), solos: Array(repeating: false, count: 18),
             sources: (sources ?? profile.standardMixerSources).map(\.rawValue),
-            names: Array(repeating: "", count: 18), linkedLefts: [], routes: nil)
+            names: Array(repeating: "", count: 18), linkedLefts: [], routes: [:])
     }
 
     /// The gain bytes the old app sent, written out the way it computed them.
@@ -56,7 +56,7 @@ final class LegacyMixerTests: XCTestCase {
                     old.mutes[ch] = Bool.random(using: &random)
                 }
                 old.solos[3] = Bool.random(using: &random)
-                if profile.reservedDawReturn {
+                if profile.isCompact {
                     // The old app forced these on every connect.
                     old.pans[14] = old.pans[14].map { _ in -1 }
                     old.pans[15] = old.pans[15].map { _ in 1 }

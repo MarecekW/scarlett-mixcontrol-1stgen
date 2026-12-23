@@ -165,4 +165,31 @@ final class MixerSetupTests: XCTestCase {
         XCTAssertFalse(copy.isValid(for: .scarlett18i20))
         XCTAssertFalse(copy.isValid(for: .scarlett8i6))
     }
+
+    func testUndoingAPairChangeGivesAnEqualSetup() {
+        let before = MixerSetup.standard(for: .scarlett18i8)
+        var setup = before
+        setup.unlink(channel: 16)
+        setup.link(channel: 16)
+        setup.splitMix(pair: 1)
+        setup.joinMix(pair: 1)
+        XCTAssertEqual(setup, before)
+    }
+
+    func testASetupWithImpossibleValuesIsNotValid() {
+        let profile = DeviceProfile.scarlett18i8
+        let good = MixerSetup.standard(for: profile)
+        XCTAssertTrue(good.isValid(for: profile))
+        var twice = good
+        twice.channels[9].source = .analog1
+        XCTAssertFalse(twice.isValid(for: profile))
+        var loud = good
+        loud[0, 0].level = 100
+        XCTAssertFalse(loud.isValid(for: profile))
+    }
+
+    func testMissingSettingsGetTheirDefaults() throws {
+        let send = try JSONDecoder().decode(MixerSetup.Send.self, from: Data("{\"level\":-5}".utf8))
+        XCTAssertEqual(send, .init(level: -5))
+    }
 }

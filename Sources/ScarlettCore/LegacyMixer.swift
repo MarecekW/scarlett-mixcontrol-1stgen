@@ -11,11 +11,11 @@ public struct LegacyMixer {
     public var sources: [UInt8]
     public var names: [String]
     public var linkedLefts: [Int]
-    /// Route number to `MixBus` raw value; nil if none were saved.
-    public var routes: [UInt16: UInt8]?
+    /// Route number to `MixBus` raw value.
+    public var routes: [UInt16: UInt8]
 
     public init(levels: [[Double]], pans: [[Double]], mutes: [Bool], solos: [Bool], sources: [UInt8],
-                names: [String], linkedLefts: [Int], routes: [UInt16: UInt8]?) {
+                names: [String], linkedLefts: [Int], routes: [UInt16: UInt8]) {
         self.levels = levels
         self.pans = pans
         self.mutes = mutes
@@ -37,7 +37,7 @@ public struct LegacyMixer {
               sources.count == count, names.count == count else { return nil }
 
         var old = self
-        if profile.reservedDawReturn { old.claimDawReturn() }
+        if profile.isCompact { old.claimDawReturn() }
 
         var setup = MixerSetup(profile: profile)
         for ch in 0..<count {
@@ -45,38 +45,26 @@ public struct LegacyMixer {
             setup.channels[ch].source = profile.supportedWireByte(for: source) == nil ? .off : source
             setup.channels[ch].name = old.names[ch]
             for bus in setup.mixes.indices {
-                setup.channels[ch].sends[bus] = .init(level: old.levels[ch][bus / 2], pan: old.pans[ch][bus / 2],
+                setup.channels[ch].sends[bus] = .init(level: min(max(old.levels[ch][bus / 2], MixGain.floorDb), MixGain.maxDb),
+                                                      pan: min(max(old.pans[ch][bus / 2], -1), 1),
                                                       isMuted: old.mutes[ch], isSoloed: old.solos[ch])
             }
         }
         setup.removeDuplicateSources()
+        setup.clearHiddenSends()
 
         var unlinked: [Int] = []
         for left in Set(old.linkedLefts).sorted() where left.isMultiple(of: 2) && (0..<count - 1).contains(left) {
-            guard old.isPlainStereo(left) else { unlinked.append(left); continue }
-            for bus in setup.mixes.indices {
-                let merged = MixGain.levelAndPan(leftDb: old.levels[left][bus / 2],
-                                                 rightDb: old.levels[left + 1][bus / 2])
-                setup.channels[left].sends[bus].level = merged.level
-                setup.channels[left].sends[bus].pan = merged.pan
-            }
-            setup.markLinked(left)
+            if !setup.linkIfPlainStereo(left: left) { unlinked.append(left) }
         }
 
-        for (output, raw) in routes ?? [:] {
+        for (output, raw) in routes {
             guard profile.physicalOutputs.contains(where: { $0.wValue == output }),
                   let source = MixBus(rawValue: raw), profile.supportedWireByte(for: source) != nil
             else { continue }
             setup.outputs[output] = source
         }
         return (setup, unlinked)
-    }
-
-    /// Whether a linked pair is hard left and right with the same switches,
-    /// which is what a stereo strip can show.
-    private func isPlainStereo(_ left: Int) -> Bool {
-        pans[left].allSatisfy { $0 <= -0.999 } && pans[left + 1].allSatisfy { $0 >= 0.999 }
-            && mutes[left] == mutes[left + 1] && solos[left] == solos[left + 1]
     }
 
     /// The old app did this on every connect and preset load on the 8i6 and
@@ -89,9 +77,4 @@ public struct LegacyMixer {
         }
         if !linkedLefts.contains(14) { linkedLefts.append(14) }
     }
-}
-
-extension DeviceProfile {
-    /// Models on which the old app kept channels 15/16 for DAW 1/2.
-    var reservedDawReturn: Bool { sources.filter { $0.category == .analog || $0.category == .digital }.count <= 14 }
 }
