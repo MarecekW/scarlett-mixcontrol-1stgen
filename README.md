@@ -6,7 +6,7 @@
 <h3>Community Edition</h3>
 
 A native macOS replacement for Focusrite's discontinued <strong>MixControl 1.10.6</strong>,<br/>
-for the <strong>1st-generation Scarlett 8i6</strong>.
+for the <strong>1st-generation Scarlett 8i6, 6i6, 18i6, 18i8 and 18i20</strong>.
 
 <br/>
 
@@ -24,12 +24,12 @@ for the <strong>1st-generation Scarlett 8i6</strong>.
 </div>
 
 > [!NOTE]
-> Focusrite discontinued MixControl years ago. On modern macOS the app still launches but no longer finds the device — so the matrix mixer, routing, and DSP features your hardware actually has are unreachable. If you own a 1st-gen Scarlett 8i6 and want to use those features again on a modern Mac, this is for you.
+> Focusrite discontinued MixControl years ago. On modern macOS the app still launches but no longer finds the device — so the matrix mixer, routing, and DSP features your hardware actually has are unreachable. If you own a 1st-gen Scarlett and want to use those features again on a modern Mac, this is for you.
 
 <br/>
 
 <div align="center">
-  <img src="docs/screenshots/scr-mixcontrol-mixer.png" alt="Mixer tab — 18×6 matrix mixer with live peak meters" width="80%" />
+  <img src="docs/screenshots/scr-mixcontrol-mixer.png" alt="The mixer: channels of one mix, and the outputs" width="80%" />
 </div>
 
 <br/>
@@ -38,18 +38,18 @@ for the <strong>1st-generation Scarlett 8i6</strong>.
 
 |     |                                                                                             |
 | --- | ------------------------------------------------------------------------------------------- |
-| 🎛️  | **Full 18 × 6 matrix mixer** with per-cell gain, mute, solo, pan, stereo link               |
-| 🔀  | **Output routing** — every physical output pair (Monitor, Phones, Line, S/PDIF, ADAT) can pick any source (DAW, Analog, Mix M1–M8) |
-| 🎚️  | **Per-output level strips** — pin any analog output pair as a fader strip; digital outs metered honestly (fixed level) |
-| 🕹️  | **Hardware monitor mirroring** — the 18i20's front-panel volume knob and Dim/Mute buttons reflected live in the app |
-| 🎤  | **USB capture routing** — choose what your DAW sees on each input channel                   |
-| 📌  | **Pinned DAW return strip** — DAW 1/2 back into the matrix with one linked fader            |
-| 🔘  | **Hardware switches** — line/inst impedance, hi/lo gain, -10dB pad (18i8 inputs 1-4), clock source, sample rate |
-| 📊  | **Live peak meters** — all 18 inputs + 6 mix buses + 6 DAW playbacks, with held peaks       |
-| 💾  | **Save to hardware** — persist mixer state to device flash, survives power cycle            |
-| 📁  | **Snapshots** — save / load full configurations as `.scmx` JSON files (⌘S / ⌘O)             |
-| 🔊  | **Menu bar panel** — output volumes, meters, mutes, presets and Mute all one click from the menu bar; optionally run without a Dock icon and launch at login |
-| 🔌  | **Connection resilience** — auto-reconnect on USB drops, clear status overlay               |
+| 🎛️  | **Mixer** — 18 channels into up to 8 mixes, each with its own level, pan, mute and solo per channel |
+| 🔗  | **Stereo and mono** — link channels into stereo strips with balance and width, split a stereo mix into two mono ones, or play a mix in mono |
+| 🧮  | **All mixes** — every channel's level in every mix on one page                              |
+| 🔀  | **Routing** — what each output plays, both sides together or apart, and what your DAW records on each USB input |
+| 🕹️  | **18i20 front panel** — its volume knob, Dim and Mute work on the Monitor outputs while the app runs |
+| 🔘  | **Hardware switches** — instrument level, pad, high gain, clock source, sample rate         |
+| 📊  | **Live meters** with peak hold and clip warning                                             |
+| 🏷️  | **Names, colours, pins** — name and colour channels and mixes, hide what you don't use, pin what you use most |
+| ↩️  | **Undo** for mixer, routing and output levels                                               |
+| 📁  | **Presets and snapshots** — saved in the app, or as `.scmx` files                            |
+| 💾  | **Save to interface** — it then starts up with your mix, also without a computer            |
+| 🔊  | **Menu bar panel** — a small mixer one click away                                           |
 
 <br/>
 
@@ -57,15 +57,15 @@ for the <strong>1st-generation Scarlett 8i6</strong>.
   <table>
     <tr>
       <td align="center">
-        <img src="docs/screenshots/scr-mixcontrol-routing.png" alt="Routing tab" width="100%" /><br/>
-        <sub><strong>Routing</strong> — physical outputs + USB capture</sub>
+        <img src="docs/screenshots/scr-mixcontrol-routing.png" alt="Routing" width="100%" /><br/>
+        <sub><strong>Routing</strong> — outputs and USB inputs</sub>
       </td>
       <td align="center">
-        <img src="docs/screenshots/scr-mixcontrol-presets.png" alt="Presets tab" width="100%" /><br/>
-        <sub><strong>Presets</strong> — save / load full configurations</sub>
+        <img src="docs/screenshots/scr-mixcontrol-all-mixes.png" alt="All mixes" width="100%" /><br/>
+        <sub><strong>All mixes</strong> — every level at once</sub>
       </td>
       <td align="center">
-        <img src="docs/screenshots/scr-mixcontrol-device.png" alt="Device tab" width="100%" /><br/>
+        <img src="docs/screenshots/scr-mixcontrol-device.png" alt="Device" width="100%" /><br/>
         <sub><strong>Device</strong> — hardware info, clock, event log</sub>
       </td>
     </tr>
@@ -76,10 +76,10 @@ for the <strong>1st-generation Scarlett 8i6</strong>.
 
 ## 🎚️ Menu bar panel
 
-The app can add a panel to the macOS menu bar, where you can set each output's volume, watch its meters, mute it and switch presets without opening the mixer. I built it because my speakers are on Line 3/4, which has no volume knob on the interface. Turn it on in Settings.
+The app can add a panel to the macOS menu bar with your pinned channels and the volume, mute and meters of your outputs, so you don't have to open the mixer. I built it because my speakers are on Line 3/4, which has no volume knob on the interface. Turn it on in Settings. The app can also run without a Dock icon and launch at login.
 
 <div align="center">
-  <img src="docs/screenshots/scr-mixcontrol-cc.png" alt="Menu bar panel — output volumes, meters and preset recall" width="360" />
+  <img src="docs/screenshots/scr-mixcontrol-cc.png" alt="Menu bar panel with pinned channels and outputs" width="480" />
 </div>
 
 <br/>
@@ -105,7 +105,7 @@ cd scarlett-mixcontrol-1stgen
 open "build/Scarlett MixControl.app"
 ```
 
-For dev iteration without packaging: `swift run scarlett-app`. There's also a `scarlett-cli` companion for low-level protocol poking — try `swift run scarlett-cli --help`.
+For dev iteration without packaging: `swift run scarlett-app`. It only reads from the interface, unless you start it with `SCARLETT_ALLOW_WRITES=1`: it has settings of its own and would replace your real mix. There's also a `scarlett-cli` companion for low-level protocol poking — try `swift run scarlett-cli --help`.
 
 <br/>
 
@@ -114,7 +114,7 @@ For dev iteration without packaging: `swift run scarlett-app`. There's also a `s
 | Device                       | Status                                               |
 | ---------------------------- | ---------------------------------------------------- |
 | **Scarlett 8i6** _(1st gen)_ | ✅ &nbsp; Confirmed on hardware — tested on macOS 14+ |
-| Scarlett 6i6 _(1st gen)_     | 🟢 &nbsp; Beta — driven; awaiting hardware confirmation |
+| **Scarlett 6i6** _(1st gen)_ | ✅ &nbsp; Confirmed by two owners                    |
 | Scarlett 18i6 _(1st gen)_    | 🟢 &nbsp; Beta — driven; awaiting hardware confirmation |
 | **Scarlett 18i8** _(1st gen)_ | ✅ &nbsp; Confirmed on hardware (thanks @Nas3nmann)   |
 | **Scarlett 18i20** _(1st gen)_ | ✅ &nbsp; Confirmed on hardware — routing, matrix, meters, output stages, hardware monitor section |
@@ -123,7 +123,7 @@ For dev iteration without packaging: `swift run scarlett-app`. There's also a `s
 | Scarlett 2nd / 3rd / 4th gen | ❌ &nbsp; Different protocol — won't work            |
 | Saffire (FireWire) family    | ❌ &nbsp; Different transport — won't work           |
 
-> 🟢 Every shipping 1st-gen USB Scarlett is driven with byte tables extracted from the original MixControl binary. The **8i6**, **18i8** and **18i20** are confirmed on real hardware; the rest are wired up but need an owner to verify. Grab a [pre-release](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/releases) and [open an issue](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/issues) if anything's off.
+> 🟢 Every shipping 1st-gen USB Scarlett is driven with byte tables extracted from the original MixControl binary. All but the **18i6** are confirmed on real hardware; that one needs an owner to verify. Grab a [pre-release](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/releases) and [open an issue](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/issues) if anything's off.
 
 <br/>
 
@@ -143,15 +143,15 @@ The protocol itself was reverse-engineered by extracting the per-product signal 
 | `wIndex` | Purpose                   | UI surface                                 |
 | -------- | ------------------------- | ------------------------------------------ |
 | `0x3200` | Matrix-mixer input source | Source picker on each matrix channel strip |
-| `0x3300` | Physical output routing   | "Output assignments" panel in Routing tab  |
-| `0x3400` | USB capture routing       | "USB capture" panel in Routing tab         |
+| `0x3300` | Physical output routing   | "Outputs" on the Routing page            |
+| `0x3400` | USB capture routing       | "USB inputs" on the Routing page           |
 
 **Firmware quirks worth knowing:**
 
-- Routing GETs always return `00 00` regardless of what was last set — UserDefaults persistence is the only way to remember routes across launches.
+- The 8i6 and 18i8 always report `00 00` for routing and mixer levels, whatever was set, so the app remembers them itself. The 18i20 reports them correctly.
 - The firmware accepts the same source on two matrix channels and silently double-feeds every bus (+6 dB) — contrary to x42's notes; confirmed on the 8i6 and 18i20. The app disconnects any other channel holding a source before assigning it.
-- The `setMonitorMono` USB command crashes the firmware when sent from our process, even with byte-perfect parity to MixControl. Probably an undocumented authorization handshake at startup we haven't identified — the Mn button is hidden until we crack it.
-- The 18i20 has no dedicated "Phones" output, unlike the 8i6/18i6/18i8/6i6. Its front-panel headphone jacks are hardwired analog taps of Line Out 7/8 (Headphone 1) and Line Out 9/10 (Headphone 2) — confirmed by Focusrite's own support docs for the 18i20 across 1st/2nd/3rd gen. The app labels them Phones 1 and Phones 2, and factory reset routes the default mix to them instead of to Line 3/4.
+- The `setMonitorMono` USB command crashes the firmware when sent from our process, even with byte-perfect parity to MixControl. Probably an undocumented authorization handshake at startup we haven't identified. The app's MONO button folds the mix in the matrix instead.
+- The 18i20 has no dedicated "Phones" output, unlike the 8i6/18i6/18i8/6i6. Its front-panel headphone jacks are hardwired analog taps of Line Out 7/8 (Headphone 1) and Line Out 9/10 (Headphone 2) — confirmed by Focusrite's own support docs for the 18i20 across 1st/2nd/3rd gen. The app labels them Phones 1 and Phones 2, and the standard setup routes the first mix to them instead of to Line 3/4.
 
 For full deep-dive, read the commit history — `d175367` (the matrix-mixer breakthrough) and `1294ff7` (feature parity additions) cover most of the protocol reasoning.
 
@@ -161,7 +161,7 @@ For full deep-dive, read the commit history — `d175367` (the matrix-mixer brea
 
 ## 🤝 Contributing
 
-Every shipping 1st-gen USB Scarlett (8i6, 18i6, 18i8, 18i20, 6i6) now has a `DeviceProfile` with byte tables extracted from MixControl's binary, and the app will drive all of them. The remaining open item is **hardware validation** — the 8i6, 18i8 and 18i20 are confirmed on real units; the 6i6 and 18i6 aren't yet. If you own one of those:
+Every shipping 1st-gen USB Scarlett (8i6, 18i6, 18i8, 18i20, 6i6) now has a `DeviceProfile` with byte tables extracted from MixControl's binary, and the app will drive all of them. The remaining open item is **hardware validation** — all are confirmed on real units except the 18i6. If you own one:
 
 1. Grab a [pre-release](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/releases) and connect your device.
 2. Check that inputs/outputs are labelled correctly, faders move the right channels, and meters track the right signals.
@@ -176,6 +176,10 @@ Every shipping 1st-gen USB Scarlett (8i6, 18i6, 18i8, 18i20, 6i6) now has a `Dev
 Standing on shoulders:
 
 - [**@Nas3nmann**](https://github.com/Nas3nmann) — Scarlett 18i8 support, the device-profile–driven protocol layer, CI beta releases, and the packaged-build startup fix.
+- [**@MagicTreehouseGraphics**](https://github.com/MagicTreehouseGraphics) (Pieter Doms) — much of the groundwork for the v0.3.0 redesign: stereo routing, colours, pins and layout ideas.
+- [**@bentaulab**](https://github.com/bentaulab) — the 18i20's front panel controls.
+- [**@rogerfoxcroft**](https://github.com/rogerfoxcroft) — mix tabs per stereo pair, link recovery, 2i4 detection, and 18i20 testing.
+- [**@moana-kalarize**](https://github.com/moana-kalarize) — the 18i8's pad. [**@fmorrisey**](https://github.com/fmorrisey) — building without Xcode.
 - [**@x42** (Robin Gareus)](https://github.com/x42) — original Python reverse-engineering of the Scarlett 18i6 protocol in [`scarlettmixer`](https://github.com/x42/scarlettmixer). Many `wValue` / `wIndex` constants were first documented in his code.
 - **Linux kernel** — `sound/usb/mixer_scarlett.c` was an essential cross-reference, even where its 8i6 byte tables turned out to be marked _"untested..."_ (and indeed wrong about S/PDIF and Mix bus bytes).
 - [**@geoffreybennett** (Geoffrey Bennett)](https://github.com/geoffreybennett) — author of [`alsa-scarlett-gui`](https://github.com/geoffreybennett/alsa-scarlett-gui), the most thorough open-source Scarlett control panel for Linux.
