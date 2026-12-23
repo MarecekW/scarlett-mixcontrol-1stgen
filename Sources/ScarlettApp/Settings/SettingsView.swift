@@ -195,38 +195,35 @@ private struct UpdateSettings: View {
 
     var body: some View {
         Form {
-            if let update = updates.availableUpdate {
-                Section {
-                    LabeledContent {
+            Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(result)
+                        Note("Installed: \(AppInfo.displayVersion)")
+                    }
+                    Spacer()
+                    if let update = updates.availableUpdate {
                         Button("Download…") { NSWorkspace.shared.open(update.page) }.buttonStyle(.borderedProminent)
-                    } label: {
-                        Text("\(update.tag) is available").fontWeight(.semibold)
-                        Text("Opens its page on GitHub, with what's new")
+                            .help("Opens its page on GitHub, with what's new")
+                    } else {
+                        Button("Check now") { Task { await updates.check() } }.disabled(updates.status == .checking)
                     }
                 }
             }
             Section {
-                LabeledContent("Installed version", value: AppInfo.displayVersion)
                 Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
                 Toggle("Include beta versions", isOn: $updates.includesBetas)
-            }
-            Section {
-                HStack {
-                    Button("Check now") { Task { await updates.check() } }.disabled(updates.status == .checking)
-                    if let result { Note(result) }
-                }
             }
         }
     }
 
-    private var result: String? {
+    private var result: String {
+        if let update = updates.availableUpdate { return "\(update.tag) is available" }
         switch updates.status {
-        case .idle:     return nil
+        case .idle:     return "Not checked yet"
         case .checking: return "Checking…"
-        case .failed:   return "Couldn't reach GitHub. Try again later."
-        case .done:
-            if updates.installed == nil { return "This is a development build, so there's nothing to compare." }
-            return updates.availableUpdate == nil ? "You have the latest version." : nil
+        case .failed:   return "Couldn't reach GitHub"
+        case .done:     return updates.installed == nil ? "Development build, nothing to compare" : "You have the latest version"
         }
     }
 }

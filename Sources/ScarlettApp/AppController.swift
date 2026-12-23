@@ -131,6 +131,7 @@ final class AppController {
 
     /// Bring the mixer window to the front, reopening it if it was closed.
     func showMainWindow() {
+        closePanel()
         closeWindowOnAttach = false
         if let win = mainWindow, win.isVisible || win.isMiniaturized {
             if win.isMiniaturized { win.deminiaturize(nil) }
@@ -151,6 +152,21 @@ final class AppController {
 
     func isPanel(_ window: Any?) -> Bool { panelWindow != nil && window as? NSWindow === panelWindow }
 
+    /// macOS closes the panel for a click elsewhere, but not when the app
+    /// opens a window of its own.  Through its icon, which otherwise takes
+    /// the next click for the one that closes it.
+    func closePanel() {
+        guard let panelWindow, panelWindow.isVisible else { return }
+        func button(in view: NSView?) -> NSStatusBarButton? {
+            view as? NSStatusBarButton ?? view?.subviews.lazy.compactMap(button(in:)).first
+        }
+        if let icon = NSApp.windows.lazy.compactMap({ button(in: $0.contentView) }).first(where: { $0.state == .on }) {
+            icon.performClick(nil)
+        } else {
+            panelWindow.orderOut(nil)
+        }
+    }
+
     /// The menu bar panel is open — its meters are worth polling.
     var isPanelOnScreen: Bool {
         panelWindow?.isVisible ?? false
@@ -168,6 +184,7 @@ final class AppController {
     /// next turn of the run loop.
     func showSettings(_ openSettings: OpenSettingsAction) {
         if UpdateChecker.shared.availableUpdate != nil { settingsSection = .updates }   // what the dot is about
+        closePanel()
         openSettings()
         Task { @MainActor in
             NSApp.activate(ignoringOtherApps: true)

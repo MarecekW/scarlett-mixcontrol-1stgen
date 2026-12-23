@@ -57,7 +57,10 @@ struct MenuBarPanel: View {
             // The only way to quit without a Dock icon.
             Menu {
                 if let update = UpdateChecker.shared.availableUpdate {
-                    Link("\(update.tag) is available…", destination: update.page)
+                    Button("\(update.tag) is available…") {
+                        AppController.shared.closePanel()
+                        NSWorkspace.shared.open(update.page)
+                    }
                 }
                 Button("Settings…") { AppController.shared.showSettings(openSettings) }
                 Divider()

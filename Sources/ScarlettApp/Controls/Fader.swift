@@ -131,7 +131,7 @@ struct LevelMeter: View {
             let bar = CGRect(x: 0, y: top, width: size.width, height: bottom - top)
             context.fill(Path(bar), with: .color(Palette.well.color))
             LevelMeter.fill(&context, db: db, from: CGPoint(x: 0, y: bottom), to: CGPoint(x: 0, y: top), in: bar, scale: scale)
-            if peak > -60 {
+            if peak > LevelScale.lowest {
                 let y = max(top, scale.y(peak, height: size.height) - 0.5)
                 context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(Palette.lit.color))
             }
@@ -142,8 +142,9 @@ struct LevelMeter: View {
     /// Green to amber at −12 dB, red from −3.
     static func fill(_ context: inout GraphicsContext, db: Double, from start: CGPoint, to end: CGPoint,
                      in bar: CGRect, scale: LevelScale) {
+        // Below the scale is only an input's own noise, about −96 dB.
+        guard db > LevelScale.lowest else { return }
         let level = scale.position(of: db)
-        guard level > 0 else { return }
         let isVertical = start.x == end.x
         let filled = isVertical
             ? CGRect(x: bar.minX, y: bar.maxY - bar.height * level, width: bar.width, height: bar.height * level)
