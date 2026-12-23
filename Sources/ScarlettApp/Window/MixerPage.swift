@@ -137,10 +137,33 @@ struct StripArea<Heading: View, Strips: View>: View {
             HStack(spacing: 6) { heading }.font(.system(size: 11)).lineLimit(1)
                 .padding(.horizontal, 6)
                 .frame(width: width, height: 18, alignment: .leading)
-            ScrollView(.horizontal) { HStack(spacing: 1) { strips }.padding(1) }
-                .background(Palette.line.color)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
+            ScrollView(.horizontal) {
+                HStack(spacing: 1) { strips }.padding(1)
+                    .background { Palette.line.color.background(ScrollsWithoutBounce()) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 3))
         }
         .frame(width: width)
     }
+}
+
+/// Behind what a horizontal scroll view shows: stops it dead at both ends.
+/// SwiftUI can only turn the bounce off for content that fits, and sometimes
+/// turns it on again, so this keeps it off.
+private struct ScrollsWithoutBounce: NSViewRepresentable {
+    final class Finder: NSView {
+        private var observation: NSKeyValueObservation?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observation = enclosingScrollView?.observe(\.horizontalScrollElasticity, options: .initial) { view, _ in
+                MainActor.assumeIsolated {
+                    if view.horizontalScrollElasticity != .none { view.horizontalScrollElasticity = .none }
+                }
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Finder { Finder() }
+    func updateNSView(_ view: Finder, context: Context) {}
 }

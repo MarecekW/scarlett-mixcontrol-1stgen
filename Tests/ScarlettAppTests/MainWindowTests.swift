@@ -76,6 +76,18 @@ final class MainWindowTests: XCTestCase {
         XCTAssertEqual(state.setup?.channels[0].name, name)
     }
 
+    func testStripsStopAtTheEndsWhenScrolling() {
+        func scrollViews(in view: NSView) -> [NSScrollView] {
+            ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
+        }
+        window.setContentSize(CGSize(width: 700, height: 600))
+        settle()
+        let strips = scrollViews(in: window.contentView!).filter { ($0.documentView?.frame.height ?? 0) > 300 && $0.frame.minX >= 0
+            && ($0.documentView?.frame.width ?? 0) > $0.frame.width }
+        XCTAssertFalse(strips.isEmpty)
+        for view in strips { XCTAssertEqual(view.horizontalScrollElasticity, .none) }
+    }
+
     func testATypedLevelStaysInItsMix() {
         click(channel1Level)
         type("-20")
