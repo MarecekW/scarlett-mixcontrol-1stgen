@@ -26,7 +26,8 @@ struct RoutingPage: View {
                 quickButton("Main mix everywhere", .mainMix, "Every output plays \(setup.title(ofMix: 0))")
                 quickButton("DAW direct", .playback, "Outputs 1+2 play DAW 1+2, 3+4 play DAW 3+4, at full level past the mix faders")
             }
-            VStack(spacing: 1) {
+            // Two columns in the default window, one in a small one.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 480), spacing: 1)], spacing: 1) {
                 ForEach(state.physicalOutputGroups, id: \.label) { OutputRow(state: state, setup: setup, pair: $0) }
             }
         }

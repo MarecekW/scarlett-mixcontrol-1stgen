@@ -110,7 +110,7 @@ final class MainWindowTests: XCTestCase {
 
     func testSplittingAnOutputAndJoiningItAgain() {
         show(.routing)
-        let split = point(1064, 98)
+        let split = point(482, 98)
         click(split)
         XCTAssertEqual(state.setup?.outputs[1], .m2)   // only shows both sides
         click(split)
