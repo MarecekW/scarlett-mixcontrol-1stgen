@@ -11,14 +11,14 @@ final class TestRig {
     let profile: DeviceProfile
     private(set) var state: MixerState
     private let suite = "scarlett.tests.\(UUID().uuidString)"
-    private let open: () throws -> ScarlettDevice
+    private let open: (UInt16) throws -> ScarlettDevice
 
     init(_ profile: DeviceProfile, reads: FakeTransport.Reads, writesAllowed: Bool = true) {
         let usb = FakeTransport(reads: reads)
         self.usb = usb
         self.profile = profile
         defaults = UserDefaults(suiteName: suite)!
-        open = { ScarlettDevice(profile: profile, transport: usb, writesAllowed: writesAllowed) }
+        open = { _ in ScarlettDevice(profile: profile, transport: usb, writesAllowed: writesAllowed) }
         state = MixerState(autoConnect: false, defaults: defaults, openDevice: open)
     }
 
@@ -156,17 +156,60 @@ final class ConnectTests: XCTestCase {
         XCTAssertEqual(rig.state.pairAtten(leftWValue: 0), -50)
     }
 
-    func testTheFrontPanelOnlyMakesItQuieterWhenConnecting() {
+    private func monitor(_ rig: TestRig) -> Double {
+        rig.state.finishSending()
+        return attenuationDb(rig.usb.stored(.outputLevel(0)))
+    }
+
+    func testTheFrontPanelOnlyTurnsMonitorDownUntilTheKnobMoves() {
         let rig = TestRig(.scarlett18i20, reads: .real)
+        rig.usb.preset(.outputLevel(0), attenuationBytes(db: -20))
+        rig.usb.preset(.outputLevel(1), attenuationBytes(db: -20))
         rig.connect()
-        rig.state.userSetPairAtten(leftWValue: 0, db: -20)
-        rig.state.applyFrontPanel(.init(potAttenuationDb: 0, dim: false, mute: false))
-        XCTAssertEqual(rig.state.pairAtten(leftWValue: 0), -20)
-        rig.state.applyFrontPanel(.init(potAttenuationDb: -5, dim: false, mute: false))
+        func panel(_ knob: Double, dim: Bool = false, mute: Bool = false) {
+            rig.state.applyFrontPanel(.init(potAttenuationDb: knob, dim: dim, mute: mute))
+        }
+        // The knob is all the way up but has never been moved.
+        panel(0)
+        XCTAssertEqual(monitor(rig), -20)
+        panel(0, dim: true)
+        XCTAssertEqual(monitor(rig), -38)
+        panel(0, dim: true, mute: true)
+        XCTAssertEqual(monitor(rig), -128)
+        panel(0)
+        XCTAssertEqual(monitor(rig), -20)
+        // Both Dims together count once.
+        rig.state.userToggleDim()
+        panel(0, dim: true)
+        XCTAssertEqual(monitor(rig), -38)
+        rig.state.userToggleDim()
+        panel(0)
+        panel(-5)
+        XCTAssertEqual(monitor(rig), -5)
         XCTAssertEqual(rig.state.pairAtten(leftWValue: 0), -5)
+
+        // Muted when quitting, not any more when starting again.
+        panel(-5, mute: true)
+        rig.relaunch()
+        XCTAssertEqual(rig.state.pairAtten(leftWValue: 0), -5)
+        panel(-5)
+        XCTAssertEqual(monitor(rig), -5)
+
         rig.state.frontPanelControlsMonitor = false
-        rig.state.applyFrontPanel(.init(potAttenuationDb: -60, dim: false, mute: false))
-        XCTAssertEqual(rig.state.pairAtten(leftWValue: 0), -5)
+        panel(-60, mute: true)
+        XCTAssertEqual(monitor(rig), -5)
+    }
+
+    func testTheLastUsedModelIsPreferred() {
+        let rig = TestRig(.scarlett18i8, reads: .zeroLevelsAndRouting)
+        rig.connect()
+        var preferred: UInt16?
+        let state = MixerState(autoConnect: false, defaults: rig.defaults) {
+            preferred = $0
+            throw ScarlettError.deviceNotFound(vid: 0, pid: 0)
+        }
+        state.attemptConnect()
+        XCTAssertEqual(preferred, DeviceProfile.scarlett18i8.productID)
     }
 
     func testSavingToTheInterfaceFailsWhenAChangeCouldNotBeSent() async {

@@ -1,6 +1,15 @@
 import Foundation
 import ScarlettCore
 
+/// Monitor as last set, to tell after a restart what a low level on the
+/// interface comes from.
+struct MonitorLevel: Codable, Equatable {
+    var fader: Double
+    var isDimmed: Bool
+    /// What was sent, in dB.
+    var sent: Double
+}
+
 /// What the app keeps in its preferences about each model.  Data from
 /// versions up to 0.3.0-beta.1 is read when there's nothing newer, and never
 /// changed, so going back to one finds it as it was.
@@ -13,7 +22,7 @@ struct SetupStore {
         case usbInputs = "scarlett.usbInputs.v3"
         case presets = "scarlett.presets.v3"
         case loadedPreset = "scarlett.loadedPreset.v3"
-        case dim = "scarlett.dim.v1"
+        case monitorLevel = "scarlett.monitorLevel.v1"
         case setupQuestionAnswered = "scarlett.setupQuestionAnswered.v3"
         // Unchanged since earlier versions.
         case selectedMix = "scarlett.selectedBus.v2"
@@ -124,12 +133,18 @@ struct SetupStore {
         defaults.set(frontPanelControlsMonitor, forKey: "scarlett.frontPanelControlsMonitor.v1")
     }
 
-    /// Monitor's level before Dim, while Dim is on.
-    func dimmedLevel(for profile: DeviceProfile) -> Double? {
-        defaults.object(forKey: Key.dim.of(profile)) as? Double
+    var lastModel: DeviceProfile? {
+        DeviceProfile.forProductID(UInt16(clamping: defaults.integer(forKey: "scarlett.lastModel.v1")))
     }
-    func save(dimmedLevel: Double?, for profile: DeviceProfile) {
-        defaults.set(dimmedLevel, forKey: Key.dim.of(profile))
+    func save(lastModel: DeviceProfile) {
+        defaults.set(Int(lastModel.productID), forKey: "scarlett.lastModel.v1")
+    }
+
+    func monitorLevel(for profile: DeviceProfile) -> MonitorLevel? {
+        read(MonitorLevel.self, Key.monitorLevel.of(profile))
+    }
+    func save(_ level: MonitorLevel, for profile: DeviceProfile) {
+        write(level, Key.monitorLevel.of(profile))
     }
 
     func setupQuestionAnswered(for profile: DeviceProfile) -> Bool {

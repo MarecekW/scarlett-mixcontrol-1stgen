@@ -7,7 +7,7 @@ extension MixerState {
     func attemptConnect() {
         let wasConnected = isConnected
         do {
-            let found = try openDevice()
+            let found = try openDevice(profile.productID)
             guard found.profile.isSupported else {
                 return disconnect(.unsupported(found.profile),
                                   "Detected \(found.profile.displayName), which this version can't control")
@@ -43,6 +43,7 @@ extension MixerState {
         let profile = device.profile
         self.device = device
         self.profile = profile
+        store.save(lastModel: profile)
         let sync = DeviceSync(device: device) { [weak self] error in
             Task { @MainActor in self?.logEvent(.error, "USB", "Sending a change failed: \(error)") }
         }

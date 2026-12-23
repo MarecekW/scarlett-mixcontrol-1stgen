@@ -68,8 +68,8 @@ public final class ScarlettDevice {
     }
 
     /// Open the first 1st-gen Scarlett found on the bus.
-    public convenience init(writesAllowed: Bool) throws {
-        let usb = try USBControlTransport()
+    public convenience init(preferring productID: UInt16? = nil, writesAllowed: Bool) throws {
+        let usb = try USBControlTransport(preferring: productID)
         self.init(profile: usb.profile, transport: usb, writesAllowed: writesAllowed)
     }
 

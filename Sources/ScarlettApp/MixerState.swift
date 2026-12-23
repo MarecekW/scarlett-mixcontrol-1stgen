@@ -29,7 +29,7 @@ final class MixerState {
     var connection: ConnectionState = .waiting
     /// The connected model, or the last one, so the window keeps its shape
     /// when it's unplugged.  Nothing is saved or sent under it.
-    var profile: DeviceProfile = .scarlett8i6
+    var profile: DeviceProfile
     /// Focusrite's firmware build number.
     var firmware: Int?
     /// nil when the unit reports none (some 1st-gen units have no serial).
@@ -55,7 +55,7 @@ final class MixerState {
 
     // MARK: - Outputs
     /// Fader of each output pair, by the route number of its left side.
-    /// Dim isn't included.
+    /// Dim and the 18i20's front panel Mute don't move it.
     var pairAttens: [UInt16: Double] = [:]
     var outputMutes: [UInt16: Bool] = [:]
     var masterMuted = false
@@ -66,7 +66,7 @@ final class MixerState {
     var frontPanelControlsMonitor: Bool {
         didSet {
             store.save(frontPanelControlsMonitor: frontPanelControlsMonitor)
-            hwMonitor = nil   // start over as when connecting
+            sendLevel(ofPair: monitorPairLeftWValue)
         }
     }
     var visiblePairLabels: Set<String> = []
@@ -103,17 +103,19 @@ final class MixerState {
     private(set) var deviceEvents: [DeviceEvent] = []
 
     @ObservationIgnored let store: SetupStore
-    @ObservationIgnored let openDevice: () throws -> ScarlettDevice
+    /// Opens the model with this product ID, or another one if it isn't there.
+    @ObservationIgnored let openDevice: (UInt16) throws -> ScarlettDevice
 
     /// Tests pass `autoConnect: false`, their own preferences and a device
     /// with a fake transport, then call `attemptConnect()` themselves.
     init(autoConnect: Bool = true,
          defaults: UserDefaults = .standard,
-         openDevice: @escaping () throws -> ScarlettDevice = {
-             try ScarlettDevice(writesAllowed: AppInfo.interfaceWritesAllowed)
+         openDevice: @escaping (UInt16) throws -> ScarlettDevice = {
+             try ScarlettDevice(preferring: $0, writesAllowed: AppInfo.interfaceWritesAllowed)
          }) {
         store = SetupStore(defaults: defaults)
         self.openDevice = openDevice
+        profile = store.lastModel ?? .scarlett8i6
         presets = store.presets()
         frontPanelControlsMonitor = store.frontPanelControlsMonitor
         guard autoConnect else { return }

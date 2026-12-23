@@ -323,12 +323,6 @@ public struct HardwareMonitorState: Equatable, Sendable {
         self.dim = dim
         self.mute = mute
     }
-
-    /// The Monitor level this asks for.  The 18i20 only reports its front
-    /// panel; the host has to apply it, as the original MixControl did.
-    public func monitorDb(dimDb: Double) -> Double {
-        mute ? -128 : min(0, max(-128, potAttenuationDb - (dim ? dimDb : 0)))
-    }
 }
 
 // MARK: - Peak readings

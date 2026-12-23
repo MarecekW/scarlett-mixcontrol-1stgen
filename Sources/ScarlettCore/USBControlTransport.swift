@@ -50,46 +50,33 @@ final class USBControlTransport: ControlTransport {
     private let service: io_service_t
     private let iface: DeviceIface
 
-    /// Open the first 1st-gen Scarlett we find on the bus.  Tries each
-    /// `DeviceProfile.all` PID in turn; the matching profile is exposed
-    /// as `self.profile`.
-    init() throws {
-        // Rather than enumerate Focusrite-VID devices and read each one's
-        // PID property (which requires fiddly Unmanaged<CFTypeRef>
-        // bridging in Swift), we just ask IOKit for each known
-        // {VID, PID} pair directly and take the first match.  Linear in
-        // the number of known profiles, but that's only 3 today.
-        var picked: (svc: io_service_t, profile: DeviceProfile)? = nil
-        for profile in DeviceProfile.all {
-            let match = IOServiceMatching(kIOUSBDeviceClassName) as NSMutableDictionary
-            match[kUSBVendorID]  = NSNumber(value: Self.focusriteVID)
-            match[kUSBProductID] = NSNumber(value: profile.productID)
-            var iter: io_iterator_t = 0
-            let kr = IOServiceGetMatchingServices(kIOMainPortDefault, match, &iter)
-            guard kr == KERN_SUCCESS else { continue }
-            let svc = IOIteratorNext(iter)
-            IOObjectRelease(iter)
-            if svc != 0 {
-                picked = (svc, profile)
-                break
-            }
+    /// The first Focusrite device with this product ID on the bus.  Release
+    /// it after use.
+    private static func service(productID: UInt16) -> io_service_t? {
+        let match = IOServiceMatching(kIOUSBDeviceClassName) as NSMutableDictionary
+        match[kUSBVendorID] = NSNumber(value: focusriteVID)
+        match[kUSBProductID] = NSNumber(value: productID)
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, match)
+        return service == 0 ? nil : service
+    }
+
+    /// Open a 1st-gen Scarlett: the model with this product ID if there are
+    /// several, or else the first in `DeviceProfile.all`.
+    init(preferring productID: UInt16?) throws {
+        let profiles = DeviceProfile.all.filter { $0.productID == productID }
+            + DeviceProfile.all.filter { $0.productID != productID }
+        var found: (svc: io_service_t, profile: DeviceProfile)?
+        for profile in profiles {
+            guard let service = Self.service(productID: profile.productID) else { continue }
+            found = (service, profile)
+            break
         }
-        guard let picked else {
-            // Nothing drivable — but if a mixer-less 1st-gen model is on
-            // the bus, say so rather than reporting "not found".
+        guard let picked = found else {
+            // Say so if it's a model without a mixer.
             for model in DeviceProfile.mixerlessModels {
-                let match = IOServiceMatching(kIOUSBDeviceClassName) as NSMutableDictionary
-                match[kUSBVendorID]  = NSNumber(value: Self.focusriteVID)
-                match[kUSBProductID] = NSNumber(value: model.productID)
-                var iter: io_iterator_t = 0
-                guard IOServiceGetMatchingServices(kIOMainPortDefault, match, &iter) == KERN_SUCCESS
-                else { continue }
-                let svc = IOIteratorNext(iter)
-                IOObjectRelease(iter)
-                if svc != 0 {
-                    IOObjectRelease(svc)
-                    throw ScarlettError.noSoftwareMixer(modelName: model.modelName, pid: model.productID)
-                }
+                guard let service = Self.service(productID: model.productID) else { continue }
+                IOObjectRelease(service)
+                throw ScarlettError.noSoftwareMixer(modelName: model.modelName, pid: model.productID)
             }
             throw ScarlettError.deviceNotFound(vid: Self.focusriteVID, pid: 0)
         }

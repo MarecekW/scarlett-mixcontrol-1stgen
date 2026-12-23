@@ -18,7 +18,7 @@ set -euo pipefail
 CONFIG="release"
 case "$*" in
   "")    DEV_BUILD=false ;;
-  --dev) DEV_BUILD=true ;;
+  --dev) DEV_BUILD=true; CONFIG="debug" ;;
   *)     echo "Usage: $0 [--dev]" >&2; exit 2 ;;
 esac
 
