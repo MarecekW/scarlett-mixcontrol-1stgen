@@ -1,0 +1,60 @@
+import SwiftUI
+
+/// An sRGB colour that can be mixed, as `Color` can't on macOS 14.
+struct RGB: Equatable {
+    var red, green, blue: Double
+
+    /// 0xe5484d
+    init(_ hex: UInt32) {
+        red = Double(hex >> 16 & 0xff) / 255
+        green = Double(hex >> 8 & 0xff) / 255
+        blue = Double(hex & 0xff) / 255
+    }
+
+    init(grey: Double) { (red, green, blue) = (grey / 255, grey / 255, grey / 255) }
+
+    var color: Color { Color(.sRGB, red: red, green: green, blue: blue) }
+
+    /// This colour laid over another one.
+    func over(_ base: RGB, _ amount: Double) -> RGB {
+        var result = base
+        result.red += (red - base.red) * amount
+        result.green += (green - base.green) * amount
+        result.blue += (blue - base.blue) * amount
+        return result
+    }
+}
+
+/// The mixer's colours.
+enum Palette {
+    static let window = RGB(grey: 25)
+    static let strip = RGB(grey: 47)
+    static let outputStrip = RGB(grey: 39)
+    static let silentStrip = RGB(grey: 35)
+    static let line = RGB(grey: 14)
+    static let well = RGB(grey: 9)
+    static let namePlate = RGB(grey: 64)
+
+    static let text = RGB(0xe4e6e8)
+    static let secondaryText = RGB(0xa3a8ae)
+    static let mute = RGB(0xe0383c)
+    static let solo = RGB(0xffc53d)
+    static let lit = RGB(0xdfe1e4)
+    static let tag = RGB(0xe0b04a)
+    static let onLight = RGB(0x1d1500)
+
+    static let meterLow = RGB(0x2fcf7c)
+    static let meterMid = RGB(0xffc83d)
+    static let meterHigh = RGB(0xff5147)
+
+    /// What a channel or mix can be coloured, stored as an index.
+    static let choices: [RGB] = [
+        RGB(grey: 126), RGB(0xe5484d), RGB(0xee7a2b), RGB(0xc99512), RGB(0x3fae4e), RGB(0x12a67c),
+        RGB(0x1297b8), RGB(0x3b7bff), RGB(0x6e5bff), RGB(0xa24bf0), RGB(0xe0438f), RGB(0xb8734a),
+    ]
+
+    /// nil for no colour, and for an index from a later version.
+    static func choice(_ index: Int?) -> RGB? {
+        index.flatMap { $0 > 0 && choices.indices.contains($0) ? choices[$0] : nil }
+    }
+}

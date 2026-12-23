@@ -118,11 +118,16 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         strips.contains { self[$0, bus].isSoloed }
     }
 
+    /// Not muted, nor silenced by another channel's solo.
+    public func isAudible(channel: Int, bus: Int) -> Bool {
+        let send = self[channel, bus]
+        return !send.isMuted && (send.isSoloed || !hasSolo(inMix: bus))
+    }
+
     /// What the matrix has to apply from a channel to a bus, in dB.
     /// `monoMixPairs` are stereo mixes folded to mono.
     public func gain(channel: Int, bus: Int, monoMixPairs: Set<Int> = []) -> Double {
-        let send = self[channel, bus]
-        if send.isMuted || (hasSolo(inMix: bus) && !send.isSoloed) { return MixGain.floorDb }
+        guard isAudible(channel: channel, bus: bus) else { return MixGain.floorDb }
         return unmutedGain(channel: channel, bus: bus, mono: monoMixPairs.contains(bus / 2))
     }
 
@@ -278,6 +283,38 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         linkedChannels.insert(left)
         clearHiddenSends()
         return true
+    }
+
+    /// Feed a strip.  For a linked pair `source` is the left one of two.
+    public mutating func setStripSource(_ source: SignalSource, channel: Int) {
+        let left = strip(of: channel)
+        setSource(source, channel: left)
+        if isLinked(channel) { setSource(source.stereoRightPartner ?? .off, channel: left + 1) }
+    }
+
+    /// One source, or both of a linked pair.
+    public func sources(ofStrip channel: Int) -> [SignalSource] {
+        let left = strip(of: channel)
+        return isLinked(channel) ? [channels[left].source, channels[left + 1].source] : [channels[left].source]
+    }
+
+    // MARK: - Titles
+
+    /// "Analog 1", "DAW 1+2", "Analog 1 / DAW 4", "Off"
+    public func sourceTitle(ofChannel channel: Int) -> String {
+        let sources = sources(ofStrip: channel)
+        guard sources.count == 2, sources != [.off, .off] else { return sources[0].displayName }
+        if sources[0].stereoRightPartner == sources[1] {
+            return StereoSourcePair(left: sources[0], right: sources[1]).name
+        }
+        return sources.map(\.displayName).joined(separator: " / ")
+    }
+
+    /// The name given to a strip, or else its source.
+    public func title(ofChannel channel: Int) -> String {
+        let left = strip(of: channel)
+        if !channels[left].name.isEmpty { return channels[left].name }
+        return sources(ofStrip: channel).allSatisfy { $0 == .off } ? "Ch \(left + 1)" : sourceTitle(ofChannel: channel)
     }
 
     // MARK: - Copying

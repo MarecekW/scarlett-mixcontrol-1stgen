@@ -1,0 +1,133 @@
+import SwiftUI
+import ScarlettCore
+
+/// Space a column keeps above and below its scale, for half a fader cap.
+private enum FaderInset {
+    static let top: CGFloat = 18
+    static let bottom: CGFloat = 19
+}
+
+private extension LevelScale {
+    func y(_ db: Double, height: CGFloat) -> CGFloat {
+        FaderInset.top + (height - FaderInset.top - FaderInset.bottom) * (1 - position(of: db))
+    }
+}
+
+struct Fader: View {
+    @Binding var db: Double
+    let scale: LevelScale
+    let label: String
+    /// Drawn darker while nothing gets through.
+    var isSilent = false
+    var editing: (Bool) -> Void = { _ in }
+
+    private static let capSize = CGSize(width: 18, height: 32)
+
+    var body: some View {
+        GeometryReader { geometry in
+            let height = geometry.size.height, y = scale.y(db, height: height)
+            ZStack(alignment: .top) {
+                Rectangle().fill(RGB(0x9da2a8).color).frame(height: 1)
+                    .offset(y: scale.y(0, height: height))
+                Capsule().fill(Palette.well.color).frame(width: 3, height: height - 9).offset(y: 4)
+                Capsule().fill((isSilent ? RGB(grey: 117) : RGB(0xc4c8cc)).color)
+                    .frame(width: 3, height: max(0, height - 5 - y)).offset(y: y)
+                cap.offset(y: y - Self.capSize.height / 2)
+            }
+            .frame(width: geometry.size.width)
+            .modifier(Adjustable(
+                position: Binding { scale.position(of: db) } set: { db = scale.db(at: $0) },
+                axis: .vertical, length: height - FaderInset.top - FaderInset.bottom,
+                label: label, valueText: LevelText.fader(db) + " dB",
+                step: { direction, isFine in db = scale.clamped(max(db, -90) + direction * (isFine ? 0.1 : 1)) },
+                reset: { db = 0 }, editing: editing))
+        }
+        .frame(width: 24)
+    }
+
+    private var cap: some View {
+        RoundedRectangle(cornerRadius: 2)
+            .fill(LinearGradient(stops: [
+                .init(color: RGB(0x7f858b).color, location: 0), .init(color: RGB(0xc3c8cd).color, location: 0.12),
+                .init(color: RGB(0xa4a9af).color, location: 0.44), .init(color: RGB(grey: 95).color, location: 0.47),
+                .init(color: RGB(grey: 95).color, location: 0.53), .init(color: RGB(0xb3b8bd).color, location: 0.56),
+                .init(color: RGB(0x8b9096).color, location: 0.88), .init(color: RGB(grey: 101).color, location: 1),
+            ], startPoint: .top, endPoint: .bottom))
+            .overlay(Rectangle().fill(.white).frame(height: 2))
+            .brightness(isSilent ? -0.25 : 0)
+            .frame(width: Self.capSize.width, height: Self.capSize.height)
+            .shadow(color: .black.opacity(0.67), radius: 2, y: 2)
+    }
+}
+
+/// The numbers beside a fader.
+struct FaderScale: View {
+    let scale: LevelScale
+
+    var body: some View {
+        Canvas { context, size in
+            for db in scale.marks {
+                let y = scale.y(db, height: size.height)
+                let text = Text("\(Int(abs(db)))").font(.system(size: 9, weight: db == 0 ? .semibold : .regular).monospacedDigit())
+                    .foregroundStyle(db == 0 ? .white : RGB(0xaeb3b8).color)
+                context.draw(text, at: CGPoint(x: size.width / 2, y: y))
+                context.fill(Path(CGRect(x: size.width - 3, y: y - 0.5, width: 3, height: 1)), with: .color(RGB(0x7d8288).color))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// One bar of a meter beside a fader.
+struct LevelMeter: View {
+    let db: Double
+    let peak: Double
+    let scale: LevelScale
+
+    var body: some View {
+        Canvas { context, size in
+            let top = scale.y(scale.maxDb, height: size.height), bottom = size.height - FaderInset.bottom
+            let bar = CGRect(x: 0, y: top, width: size.width, height: bottom - top)
+            context.fill(Path(bar), with: .color(Palette.well.color))
+            LevelMeter.fill(&context, db: db, from: CGPoint(x: 0, y: bottom), to: CGPoint(x: 0, y: top), in: bar, scale: scale)
+            if peak > -60 {
+                let y = max(top, scale.y(peak, height: size.height) - 0.5)
+                context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(Palette.lit.color))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Green to amber at −12 dB, red from −3.
+    static func fill(_ context: inout GraphicsContext, db: Double, from start: CGPoint, to end: CGPoint,
+                     in bar: CGRect, scale: LevelScale) {
+        let level = scale.position(of: db)
+        guard level > 0 else { return }
+        let isVertical = start.x == end.x
+        let filled = isVertical
+            ? CGRect(x: bar.minX, y: bar.maxY - bar.height * level, width: bar.width, height: bar.height * level)
+            : CGRect(x: bar.minX, y: bar.minY, width: bar.width * level, height: bar.height)
+        let amber = scale.position(of: -12), red = scale.position(of: -3)
+        let gradient = Gradient(stops: [
+            .init(color: Palette.meterLow.color, location: 0), .init(color: Palette.meterLow.color, location: amber),
+            .init(color: Palette.meterMid.color, location: amber), .init(color: Palette.meterMid.color, location: red),
+            .init(color: Palette.meterHigh.color, location: red), .init(color: Palette.meterHigh.color, location: 1),
+        ])
+        context.fill(Path(filled), with: .linearGradient(gradient, startPoint: start, endPoint: end))
+    }
+}
+
+/// The small meter in lists.
+struct ListMeter: View {
+    let db: Double
+
+    var body: some View {
+        Canvas { context, size in
+            let bar = CGRect(origin: .zero, size: size)
+            context.fill(Path(bar), with: .color(Palette.well.color))
+            LevelMeter.fill(&context, db: db, from: .zero, to: CGPoint(x: size.width, y: 0), in: bar, scale: .output)
+        }
+        .frame(height: 4)
+        .accessibilityHidden(true)
+    }
+}

@@ -40,6 +40,9 @@ extension SignalSource {
         return nil
     }
 
+    /// Which analog input this is (1-based), if it is one.
+    public var analogInput: Int? { Self.stereoFamilies[1].firstIndex(of: self).map { $0 + 1 } }
+
     /// The stereo pairs whose two sources are both in `available`, in the
     /// order their left sources appear there.
     public static func stereoPairs(in available: [SignalSource]) -> [StereoSourcePair] {
