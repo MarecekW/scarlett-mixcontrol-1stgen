@@ -134,12 +134,26 @@ extension MixerState {
     /// What an output plays in dB, worked out: the interface reports only the
     /// level before its fader, Dim and mutes.
     func outputLevel(_ output: UInt16, in reading: PeakReading) -> Double {
-        guard let source = setup?.outputs[output], !masterMuted, !outputMuted(output) else { return -.infinity }
-        let level = reading.level(for: source, profile: profile)
+        guard !masterMuted, !outputMuted(output) else { return -.infinity }
+        let level = sourceLevel(ofOutput: output, in: reading)
         guard profile.hasGainStage(wValue: output) else { return level }
         let left = physicalOutputGroups.first { $0.outputs.contains { $0.wValue == output } }?.outputs[0].wValue
         let gain = left.flatMap(effectiveLevel) ?? 0
         return gain > MixGain.floorDb ? level + gain : -.infinity
+    }
+
+    /// The same before the fader, where a mix clips.
+    func sourceLevel(ofOutput output: UInt16, in reading: PeakReading) -> Double {
+        setup?.outputs[output].map { reading.level(for: $0, profile: profile) } ?? -.infinity
+    }
+
+    /// Everything that plays or records a stereo mix, except one output pair.
+    func listeners(toMixPair mixPair: Int, except pair: OutputPair) -> [String] {
+        func plays(_ source: MixBus?) -> Bool { source?.matrixIndex.map { $0 / 2 } == mixPair }
+        let outputs = physicalOutputGroups.filter { group in
+            group.label != pair.label && group.outputs.contains { plays(setup?.outputs[$0.wValue]) }
+        }
+        return outputs.map(\.label) + usbInputs.filter { plays($0.value) }.keys.sorted().map { "USB \($0 + 1)" }
     }
 
     // MARK: - 18i20 front panel
@@ -160,7 +174,10 @@ extension MixerState {
 
         let monitor = monitorPairLeftWValue, knob = panel.potAttenuationDb
         guard let fader = pairAttens[monitor] else { return }
-        if knob <= fader || old?.potAttenuationDb == fader { pairAttens[monitor] = knob }
+        if knob <= fader || old?.potAttenuationDb == fader {
+            pairAttens[monitor] = knob
+            history.amendStart { $0.outputLevels[monitor] = knob }
+        }
         sendLevel(ofPair: monitor)
     }
 

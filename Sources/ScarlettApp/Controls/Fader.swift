@@ -19,7 +19,8 @@ struct Fader: View {
     let label: String
     /// Drawn darker while nothing gets through.
     var isSilent = false
-    var editing: (Bool) -> Void = { _ in }
+    let reset: () -> Void
+    let editing: (Bool) -> Void
 
     private static let capSize = CGSize(width: 18, height: 32)
 
@@ -28,21 +29,22 @@ struct Fader: View {
             let height = geometry.size.height, y = scale.y(db, height: height)
             let travel = height - FaderInset.top - FaderInset.bottom
             ZStack(alignment: .top) {
-                Rectangle().fill(RGB(0x9da2a8).color).frame(height: 1)
+                Rectangle().fill(Palette.scaleText.color).frame(height: 1)
                     .offset(y: scale.y(0, height: height))
                 // The slot the cap's middle runs in: as tall as the meter.
                 Capsule().fill(Palette.well.color).frame(width: 3, height: travel).offset(y: FaderInset.top)
-                Capsule().fill((isSilent ? RGB(grey: 117) : RGB(0xc4c8cc)).color)
+                Capsule().fill((isSilent ? Palette.silentFaderLine : Palette.faderLine).color)
                     .frame(width: 3, height: max(0, FaderInset.top + travel - y)).offset(y: y)
                 cap.offset(y: y - Self.capSize.height / 2)
             }
-            .frame(width: geometry.size.width)
+            // All of it can be grabbed; offsets don't count for the size.
+            .frame(width: geometry.size.width, height: height, alignment: .top)
             .modifier(Adjustable(
                 position: Binding { scale.position(of: db) } set: { db = scale.db(at: $0) },
                 axis: .vertical, length: travel,
                 label: label, valueText: LevelText.fader(db) + " dB",
-                step: { direction, isFine in db = scale.clamped(max(db, -90) + direction * (isFine ? 0.1 : 1)) },
-                reset: { db = 0 }, editing: editing))
+                step: { direction, isFine in db = scale.stepped(db, direction, isFine: isFine) },
+                reset: reset, editing: editing))
         }
         .frame(width: 24)
     }
@@ -71,9 +73,9 @@ struct FaderScale: View {
             for db in scale.marks {
                 let y = scale.y(db, height: size.height)
                 let text = Text("\(Int(abs(db)))").font(.system(size: 9, weight: db == 0 ? .semibold : .regular).monospacedDigit())
-                    .foregroundStyle(db == 0 ? .white : RGB(0xaeb3b8).color)
+                    .foregroundStyle(db == 0 ? .white : Palette.scaleText.color)
                 context.draw(text, at: CGPoint(x: size.width / 2, y: y))
-                context.fill(Path(CGRect(x: size.width - 3, y: y - 0.5, width: 3, height: 1)), with: .color(RGB(0x7d8288).color))
+                context.fill(Path(CGRect(x: size.width - 3, y: y - 0.5, width: 3, height: 1)), with: .color(Palette.tick.color))
             }
         }
         .accessibilityHidden(true)

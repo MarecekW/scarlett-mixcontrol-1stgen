@@ -5,6 +5,7 @@ import ScarlettCore
 @MainActor
 struct ChannelStripView: View {
     let state: MixerState
+    /// What to draw.  Changes start from `state`, which can be newer.
     let setup: MixerSetup
     let channel: Int
     let mix: Int
@@ -22,18 +23,16 @@ struct ChannelStripView: View {
         let isLinked = setup.isLinked(channel)
         let isSelected = state.selection.contains(channel)
         let sources = setup.sources(ofStrip: channel)
-        let pair = "\(channel - channel % 2 + 1)+\(channel - channel % 2 + 2)"
         let menus = ChannelMenus(state: state, setup: setup, channel: channel, mix: mix)
 
-        Strip(background: isSilent ? (color ?? Palette.silentStrip).over(Palette.silentStrip, 0.05)
-                                   : (color ?? Palette.strip).over(Palette.strip, 0.36),
-              number: isLinked ? pair : "\(channel + 1)", isSelected: isSelected) {
+        Strip(name: name, background: Palette.strip(color, isSilent: isSilent),
+              number: setup.number(ofStrip: channel), isSelected: isSelected) {
             ChannelSourceMenu(state: state, setup: setup, channel: channel)
         } tags: {
-            InputSwitches(state: state, inputs: sources.compactMap(\.analogInput))
+            InputSwitches(state: state, label: name, inputs: sources.compactMap(\.analogInput))
         } pan: {
             if setup.isStereoMix(mix) {
-                PanSlider(pan: Binding { state.setup?[channel, mix].pan ?? 0 } set: { new in
+                SmallSlider.pan(Binding { state.setup?[channel, mix].pan ?? 0 } set: { new in
                     state.editSends(of: channel, mix: mix) { $0.pan = new }
                 }, label: "\(name) \(isLinked ? "balance" : "pan")", editing: state.setEditing)
                 .contextMenu { menus.pan }
@@ -48,18 +47,21 @@ struct ChannelStripView: View {
                                                        : state.toggleSolo(channel: channel, mix: mix)
             }
             .contextMenu { menus.solo }
-            PairButton(pair: pair, isOn: isLinked) { state.toggleLink(channel: channel) }
+            PairButton(pair: MixerSetup.pairNumber(of: channel), isOn: isLinked) { state.toggleLink(channel: channel) }
         } level: {
-            Fader(db: level, scale: .channel, label: name, isSilent: isSilent, editing: state.setEditing)
+            Fader(db: level, scale: .channel, label: name, isSilent: isSilent,
+                  reset: { state.resetLevel(channel: channel, mix: mix) }, editing: state.setEditing)
                 .contextMenu { menus.level { isTyping = true } }
             FaderScale(scale: .channel)
             SourceMeters(state: state, sources: sources)
         } readout: {
-            LevelField(db: level, isTyping: $isTyping, scale: .channel, label: name, editing: state.setEditing)
+            LevelField(db: send.level, isTyping: $isTyping, scale: .channel, label: name) {
+                state.resetLevel($0, channel: channel, mix: mix)
+            }
             SourcePeak(state: state, sources: sources)
         } plate: {
             Button(action: clickedName) {
-                NamePlate(name: name, color: color?.over(RGB(0x080b14), 0.76) ?? Palette.namePlate,
+                NamePlate(name: name, color: Palette.plate(color),
                           isSelected: isSelected, isSilent: isSilent)
             }
             .buttonStyle(.plain)
@@ -76,7 +78,8 @@ struct ChannelStripView: View {
     }
 
     private func clickedName() {
-        guard (NSApp.currentEvent?.clickCount ?? 1) < 2 else { return edit() }
+        // Only mouse events have a click count; a key press raises an exception.
+        if let event = NSApp.currentEvent, event.type == .leftMouseUp, event.clickCount > 1 { return edit() }
         let keys = NSEvent.modifierFlags
         state.select(channel: channel, adding: keys.contains(.command), through: keys.contains(.shift), in: visible)
     }
@@ -100,10 +103,10 @@ private struct ChannelMenus {
 
     @ViewBuilder
     func level(type: @escaping () -> Void) -> some View {
-        Button("Reset to 0 dB") { state.editSends(of: channel, mix: mix) { $0.level = 0 } }
+        Button("Reset to 0 dB") { state.resetLevel(channel: channel, mix: mix) }
         Button("Set Level…", action: type)
-        Button("Turn Off (−∞)") { state.editSends(of: channel, mix: mix) { $0.level = MixGain.floorDb } }
-        copyMenu("Copy Level To") { $1.level = $0.level }
+        Button("Turn Off (−∞)") { state.resetLevel(MixGain.floorDb, channel: channel, mix: mix) }
+        copyMenu("Copy Level To", otherMixes) { $1.level = $0.level }
     }
 
     @ViewBuilder
@@ -111,7 +114,7 @@ private struct ChannelMenus {
         ForEach([("Centre", 0.0), ("Hard Left", -1), ("Hard Right", 1)], id: \.0) { title, pan in
             Button(title) { state.editSends(of: channel, mix: mix) { $0.pan = pan } }
         }
-        copyMenu("Copy To") { ($1.pan, $1.width) = ($0.pan, $0.width) }
+        copyMenu("Copy To", otherMixes.filter(setup.isStereoMix)) { ($1.pan, $1.width) = ($0.pan, $0.width) }
     }
 
     @ViewBuilder
@@ -136,12 +139,12 @@ private struct ChannelMenus {
         Button("Reset Channel") { state.resetChannel(channel) }
     }
 
-    private func copyMenu(_ title: String,
+    private func copyMenu(_ title: String, _ mixes: [Int],
                           _ copy: @escaping (MixerSetup.Send, inout MixerSetup.Send) -> Void) -> some View {
         Menu(title) {
-            Button("All Mixes") { state.copySends(of: channel, from: mix, to: otherMixes, copy) }
+            Button("All Mixes") { state.copySends(of: channel, from: mix, to: mixes, copy) }
             Divider()
-            ForEach(otherMixes, id: \.self) { other in
+            ForEach(mixes, id: \.self) { other in
                 Button(setup.title(ofMix: other)) { state.copySends(of: channel, from: mix, to: [other], copy) }
             }
         }
@@ -178,6 +181,7 @@ private struct ChannelSourceMenu: View {
 @MainActor
 struct InputSwitches: View {
     let state: MixerState
+    let label: String
     let inputs: [Int]
 
     var body: some View {
@@ -194,7 +198,7 @@ struct InputSwitches: View {
         let inputs = inputs.filter(available.contains)
         if !inputs.isEmpty {
             let isOn = on.isSuperset(of: inputs)
-            TagButton(title: title, help: help, isOn: isOn) { inputs.forEach { set($0, !isOn) } }
+            TagButton(title: title, help: help, label: label, isOn: isOn) { inputs.forEach { set($0, !isOn) } }
         }
     }
 }
@@ -226,6 +230,7 @@ private struct SourcePeak: View {
 
     var body: some View {
         let peaks = sources.map { state.peaksMax.level(for: $0.bus, profile: state.profile) }
-        PeakField(peak: peaks.max() ?? -.infinity) { sources.forEach { state.clearMaxPeak($0.bus) } }
+        let peak = peaks.max() ?? -.infinity
+        PeakField(peak: peak, isClipped: peak >= LevelText.clip) { sources.forEach { state.clearMaxPeak($0.bus) } }
     }
 }

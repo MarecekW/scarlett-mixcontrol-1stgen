@@ -16,15 +16,27 @@ struct UndoHistory<Value: Equatable> {
         depth += 1
     }
 
-    mutating func end(_ value: Value) {
-        guard depth > 0 else { return }   // cleared meanwhile
+    mutating func end(_ value: Value, isUndoable: Bool = true) {
+        guard depth > 0 else { return }
         depth -= 1
         guard depth == 0, let before = start else { return }
         start = nil
-        guard before != value else { return }
+        guard isUndoable, before != value else { return }
         undoSteps.append(Step(before: before, after: value))
         if undoSteps.count > Self.limit { undoSteps.removeFirst() }
         redoSteps = []
+    }
+
+    /// Forget all steps.  One under way goes on from this value.
+    mutating func clear(_ value: Value) {
+        undoSteps = []
+        redoSteps = []
+        if depth > 0 { start = value }
+    }
+
+    /// Leave a change made by other means out of a step under way.
+    mutating func amendStart(_ change: (inout Value) -> Void) {
+        if start != nil { change(&start!) }
     }
 
     /// The step to take back.

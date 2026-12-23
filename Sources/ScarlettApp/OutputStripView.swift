@@ -17,11 +17,10 @@ struct OutputStripView: View {
 
     var body: some View {
         let choice = state.routeChoice(ofPair: pair)
-        let color = setup.color(of: choice)
         let isSilent = hasLevel && outputs.allSatisfy(state.outputMuted)
-        Strip(background: isSilent ? Palette.silentStrip : Palette.outputStrip, number: number) {
-            RouteMenu(setup: setup, profile: state.profile, choice: choice, label: "Source for \(pair.label)",
-                      tint: color?.over(RGB(grey: 17), 0.62)) { state.setRoute($0, ofPair: pair) }
+        Strip(name: pair.label, background: isSilent ? Palette.silentStrip : Palette.outputStrip, number: number) {
+            SourceMenu(title: setup.title(of: choice), label: "Source for \(pair.label)",
+                       fill: Palette.routeField(setup.color(of: choice))) { routes(choice) }
         } tags: {
             if isMonitor { monoButton(choice); dimButton }
         } pan: {
@@ -36,25 +35,26 @@ struct OutputStripView: View {
             }
         } level: {
             if hasLevel {
-                Fader(db: level, scale: .output, label: pair.label, isSilent: isSilent, editing: state.setEditing)
-                    .contextMenu {
-                        Button("Reset to 0 dB") { level.wrappedValue = 0 }
-                        Button("Set Level…") { isTyping = true }
-                    }
+                Fader(db: level, scale: .output, label: pair.label, isSilent: isSilent,
+                      reset: { level.wrappedValue = 0 }, editing: state.setEditing)
+                    .contextMenu { menu(choice) }
             } else {
                 Color.clear.frame(width: 24)
             }
             FaderScale(scale: .output)
-            OutputMeters(state: state, setup: setup, pair: pair)
+            OutputMeters(state: state, pair: pair)
         } readout: {
             if hasLevel {
-                LevelField(db: level, isTyping: $isTyping, scale: .output, label: pair.label, editing: state.setEditing)
+                LevelField(db: level.wrappedValue, isTyping: $isTyping, scale: .output, label: pair.label) {
+                    level.wrappedValue = $0
+                }
             } else {
                 Text("Fixed").modifier(ReadoutFace()).help("This output has no level control")
             }
             OutputPeak(state: state, pair: pair)
         } plate: {
             NamePlate(name: pair.label, color: Palette.namePlate, isSilent: isSilent)
+                .contextMenu { menu(choice) }
         }
     }
 
@@ -66,56 +66,70 @@ struct OutputStripView: View {
     }
 
     @ViewBuilder
+    private func menu(_ choice: RouteChoice) -> some View {
+        if hasLevel {
+            Button("Reset to 0 dB") { level.wrappedValue = 0 }
+            Button("Set Level…") { isTyping = true }
+        }
+        Menu("Source") { routes(choice) }
+        Divider()
+        Button("Hide \(pair.label)") { state.userToggleOutputPairVisible(label: pair.label) }
+    }
+
+    private func routes(_ choice: RouteChoice) -> some View {
+        RouteItems(setup: setup, profile: state.profile, choice: choice) { state.setRoute($0, ofPair: pair) }
+    }
+
+    @ViewBuilder
     private func monoButton(_ choice: RouteChoice) -> some View {
         if case .stereoMix(let mixPair) = choice {
             let isOn = state.monoMixPairs.contains(mixPair)
-            let others = state.physicalOutputGroups.filter { $0.label != pair.label && state.routeChoice(ofPair: $0) == choice }
-            let also = others.isEmpty ? "" : " Also affects \(others.map(\.label).formatted(.list(type: .and)))."
-            TagButton(title: "MONO", help: "Play \(setup.title(ofMix: mixPair * 2)) in mono.\(also)", isOn: isOn) {
-                state.setMono(!isOn, mixPair: mixPair)
-            }
+            let others = state.listeners(toMixPair: mixPair, except: pair)
+            let also = others.isEmpty ? "" : " Also affects \(others.formatted(.list(type: .and)))."
+            TagButton(title: "MONO", help: "Play \(setup.title(ofMix: mixPair * 2)) in mono.\(also)", label: pair.label,
+                      isOn: isOn) { state.setMono(!isOn, mixPair: mixPair) }
         } else {
-            TagButton(title: "MONO", help: "Only for an output that plays a stereo mix", isOn: false) {}
-                .disabled(true).opacity(0.4)
+            TagButton(title: "MONO", help: "", label: pair.label, isOn: false,
+                      unavailable: "Only for an output that plays a stereo mix") {}
         }
     }
 
     private var dimButton: some View {
-        let isOn = state.dimEnabled || state.frontPanelDims
-        return TagButton(title: "DIM", help: "Lower by \(Int(MixerState.dimDb)) dB", isOn: isOn) { state.userToggleDim() }
+        TagButton(title: "DIM", help: "Lower by \(Int(MixerState.dimDb)) dB", label: pair.label,
+                  isOn: state.dimEnabled || state.frontPanelDims,
+                  unavailable: state.frontPanelDims ? "Dimmed with the button on the interface" : nil) {
+            state.userToggleDim()
+        }
     }
 }
 
-/// Chooses what a pair plays, as one stereo source or each side on its own.
-struct RouteMenu: View {
+/// Menu items that choose what a pair plays, as one stereo source or each side
+/// on its own.
+struct RouteItems: View {
     let setup: MixerSetup
     let profile: DeviceProfile
     let choice: RouteChoice
-    let label: String
-    var tint: RGB?
     let choose: (RouteChoice) -> Void
 
     var body: some View {
         let sources = profile.routerPickerSources.map { profile.mixBus(fromWireByte: $0.byte) }.filter { $0 != .off }
         let pairs = SignalSource.stereoPairs(in: sources.compactMap { SignalSource(rawValue: $0.rawValue) })
-        SourceMenu(title: setup.title(of: choice), label: label, tint: tint) {
-            Picker("Source", selection: Binding(get: { choice }, set: choose)) {
-                Text("Off").tag(RouteChoice.off)
-                Section("Mixes") {
-                    ForEach(setup.mixChoices, id: \.self) { Text(setup.title(of: $0)).tag($0) }
-                }
-                Section("Playback") {
-                    ForEach(pairs.filter(\.left.isPlayback)) { Text($0.name).tag(RouteChoice.sources($0)) }
-                }
-                Section("Inputs") {
-                    ForEach(pairs.filter { !$0.left.isPlayback }) { Text($0.name).tag(RouteChoice.sources($0)) }
-                }
+        Picker("Source", selection: Binding(get: { choice }, set: choose)) {
+            Text("Off").tag(RouteChoice.off)
+            Section("Mixes") {
+                ForEach(setup.mixChoices, id: \.self) { Text(setup.title(of: $0)).tag($0) }
             }
-            .pickerStyle(.inline).labelsHidden()
-            Divider()
-            side("Left", choice.sides.left, sources) { choose(setup.routeChoice(left: $0, right: choice.sides.right)) }
-            side("Right", choice.sides.right, sources) { choose(setup.routeChoice(left: choice.sides.left, right: $0)) }
+            Section("Playback") {
+                ForEach(pairs.filter(\.left.isPlayback)) { Text($0.name).tag(RouteChoice.sources($0)) }
+            }
+            Section("Inputs") {
+                ForEach(pairs.filter { !$0.left.isPlayback }) { Text($0.name).tag(RouteChoice.sources($0)) }
+            }
         }
+        .pickerStyle(.inline).labelsHidden()
+        Divider()
+        side("Left", choice.sides.left, sources) { choose(setup.routeChoice(left: $0, right: choice.sides.right)) }
+        side("Right", choice.sides.right, sources) { choose(setup.routeChoice(left: choice.sides.left, right: $0)) }
     }
 
     private func side(_ title: String, _ current: MixBus?, _ sources: [MixBus],
@@ -131,7 +145,6 @@ struct RouteMenu: View {
 @MainActor
 private struct OutputMeters: View {
     let state: MixerState
-    let setup: MixerSetup
     let pair: MixerState.OutputPair
 
     var body: some View {
@@ -153,14 +166,11 @@ private struct OutputPeak: View {
 
     var body: some View {
         let peaks = pair.outputs.map { state.outputLevel($0.wValue, in: state.peaksMax) }
-        PeakField(peak: peaks.max() ?? -.infinity) {
+        let isClipped = pair.outputs.contains { state.sourceLevel(ofOutput: $0.wValue, in: state.peaksMax) >= LevelText.clip }
+        PeakField(peak: peaks.max() ?? -.infinity, isClipped: isClipped) {
             pair.outputs.forEach { state.clearMaxPeak(state.setup?.outputs[$0.wValue] ?? .off) }
         }
     }
-}
-
-private extension SignalSource {
-    var isPlayback: Bool { displayName.hasPrefix("DAW") }
 }
 
 extension MixerSetup {

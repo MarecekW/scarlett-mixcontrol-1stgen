@@ -8,20 +8,25 @@ struct LevelScale: Equatable {
     private let points: [Point]
     /// Levels with a number beside the fader.
     let marks: [Double]
+    /// The smallest change the interface takes, in dB.
+    let resolution: Double
+    /// Lower than this, steps go to off.
+    static let lowest = -60.0
 
-    private init(_ points: [(Double, Double)], marks: [Double]) {
+    private init(_ points: [(Double, Double)], marks: [Double], resolution: Double) {
         self.points = points.map { Point(db: $0.0, position: $0.1) }
         self.marks = marks
+        self.resolution = resolution
     }
 
-    /// Channels: up to +6 dB.
+    /// Channels: up to +6 dB, in the matrix's whole dB.
     static let channel = LevelScale([(6, 1), (0, 0.84), (-6, 0.7), (-12, 0.57), (-18, 0.45), (-24, 0.35),
                                      (-36, 0.19), (-48, 0.09), (-60, 0.03), (MixGain.floorDb, 0)],
-                                    marks: [6, 0, -6, -12, -18, -24, -36, -60])
+                                    marks: [6, 0, -6, -12, -18, -24, -36, -60], resolution: 1)
     /// Outputs: 0 dB at the top.
     static let output = LevelScale([(0, 1), (-6, 0.84), (-12, 0.69), (-18, 0.55), (-24, 0.42), (-36, 0.23),
                                     (-48, 0.1), (-60, 0.03), (MixGain.floorDb, 0)],
-                                   marks: [0, -6, -12, -18, -24, -36, -60])
+                                   marks: [0, -6, -12, -18, -24, -36, -60], resolution: 0.1)
 
     var maxDb: Double { points[0].db }
 
@@ -34,7 +39,7 @@ struct LevelScale: Equatable {
         return 0
     }
 
-    /// In steps of 0.1 dB.
+    /// To the nearest level the interface takes.
     func db(at position: Double) -> Double {
         guard position > 0 else { return MixGain.floorDb }
         guard position < 1 else { return maxDb }
@@ -45,9 +50,18 @@ struct LevelScale: Equatable {
         return MixGain.floorDb
     }
 
-    /// Within the scale, in steps of 0.1 dB.
+    /// Within the scale, to the nearest level the interface takes.
     func clamped(_ db: Double) -> Double {
-        min(max((db * 10).rounded() / 10, MixGain.floorDb), maxDb)
+        let steps = 1 / resolution
+        return min(max((db * steps).rounded() / steps, MixGain.floorDb), maxDb)
+    }
+
+    /// One step up (1) or down (-1): 1 dB, or as little as possible.  Goes
+    /// between the lowest mark and off in one.
+    func stepped(_ db: Double, _ direction: Double, isFine: Bool = false) -> Double {
+        if db < Self.lowest { return direction > 0 ? Self.lowest : MixGain.floorDb }
+        let new = clamped(db + direction * (isFine ? resolution : 1))
+        return new < Self.lowest ? MixGain.floorDb : new
     }
 }
 
@@ -56,16 +70,11 @@ enum LevelText {
     /// Peaks at full scale count as clipped: 0.999, as in Focusrite's app.
     static let clip = 20 * log10(0.999)
 
-    /// "+3.0", "0.0", "−7.5", "−∞"
+    /// "+3.0", "0.0", "−7.5", or "−∞" for off and anything in the noise floor.
     static func fader(_ db: Double) -> String {
-        guard db > MixGain.floorDb else { return "−∞" }
+        guard db >= -90 else { return "−∞" }
         let tenths = (db * 10).rounded() / 10
         return (tenths > 0 ? "+" : tenths < 0 ? "−" : "") + String(format: "%.1f", abs(tenths))
-    }
-
-    /// As `fader`, but "CLIP" at full scale and "−∞" in the noise floor.
-    static func peak(_ db: Double) -> String {
-        db >= clip ? "CLIP" : db < -90 ? "−∞" : fader(db)
     }
 
     /// A typed level: "-6", "−6,5", "+3 dB", "-inf".  nil if it isn't one.

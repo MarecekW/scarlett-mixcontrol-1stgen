@@ -13,7 +13,7 @@ extension MixerState {
     /// Without an undo step.
     func applySetup(_ new: MixerSetup) {
         setup = new
-        selection.formIntersection(new.strips)
+        selection = Set(selection.map(new.strip))
         monoMixPairs.subtract(new.splitMixPairs)
         sendSetup()
         scheduleSave()
@@ -22,7 +22,7 @@ extension MixerState {
     /// Replace the whole setup, sending all of it.
     func replaceSetup(_ new: MixerSetup) {
         setup = new
-        selection = []
+        clearSelection()
         monoMixPairs = []
         showFirstLaunchPrompt = false
         sendSetup(resend: true)

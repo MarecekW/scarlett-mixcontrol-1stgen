@@ -54,7 +54,7 @@ extension MixerSetup {
     public func title(ofMix bus: Int) -> String {
         let bus = mix(of: bus)
         if !mixes[bus].name.isEmpty { return mixes[bus].name }
-        return isStereoMix(bus) ? "Mix \(bus + 1)+\(bus + 2)" : "Mix \(bus + 1)"
+        return isStereoMix(bus) ? "Mix \(Self.pairNumber(of: bus))" : "Mix \(bus + 1)"
     }
 
     public func title(of choice: RouteChoice) -> String {

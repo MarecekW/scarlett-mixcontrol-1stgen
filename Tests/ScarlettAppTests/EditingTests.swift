@@ -37,14 +37,73 @@ final class EditingTests: XCTestCase {
         XCTAssertFalse(state.canUndo)
     }
 
-    func testUndoLeavesALevelAloneThatMovedByOtherMeans() {
-        let rig = connected(.scarlett18i20), state = rig.state
+    private let knobAt40 = HardwareMonitorState(potAttenuationDb: -40, dim: false, mute: false)
+
+    func testUndoingAMonitorLevelDoesNothingOnceTheKnobHasMovedIt() {
+        let state = connected(.scarlett18i20).state
         state.userSetPairAtten(leftWValue: 0, db: -10)
-        state.edit { $0[0, 0].level = -5 }
-        state.applyFrontPanel(.init(potAttenuationDb: -40, dim: false, mute: false))
+        state.applyFrontPanel(knobAt40)
+        state.undo()
+        XCTAssertEqual(state.pairAtten(leftWValue: 0), -40)
+        state.redo()
+        XCTAssertEqual(state.pairAtten(leftWValue: 0), -40)
+    }
+
+    func testAKnobTurnedDuringADragIsNotPartOfIt() {
+        let state = connected(.scarlett18i20).state
+        state.userSetPairAtten(leftWValue: 0, db: -5)
+        state.setEditing(true)
+        state.setLevel(-5, channel: 0, mix: 0)
+        state.applyFrontPanel(knobAt40)
+        state.setEditing(false)
         state.undo()
         XCTAssertEqual(state.setup?[0, 0].level, 0)
         XCTAssertEqual(state.pairAtten(leftWValue: 0), -40)
+    }
+
+    func testOutputLevelsUndoAndRedo() {
+        let state = connected().state
+        state.userSetPairAtten(leftWValue: 2, db: -10)
+        state.undo()
+        XCTAssertEqual(state.pairAtten(leftWValue: 2), 0)
+        state.redo()
+        XCTAssertEqual(state.pairAtten(leftWValue: 2), -10)
+    }
+
+    func testThereIsNoWayBackToNoSetup() {
+        let rig = TestRig(.scarlett18i8, reads: .zeroLevelsAndRouting)
+        rig.connect()
+        XCTAssertNil(rig.state.setup)
+        rig.state.userLoadStandardSetup()
+        XCTAssertFalse(rig.state.canUndo)
+        rig.state.edit { $0[0, 0].level = -3 }
+        rig.state.userLoadFromDevice()
+        XCTAssertFalse(rig.state.canUndo)
+    }
+
+    func testReconnectingDuringADragKeepsTheRestOneStep() {
+        let rig = connected(), state = rig.state
+        state.setEditing(true)
+        state.setLevel(-1, channel: 0, mix: 0)
+        rig.connect()
+        for level in 2...20 { state.setLevel(-Double(level), channel: 0, mix: 0) }
+        state.setEditing(false)
+        XCTAssertEqual(state.history.undoSteps.count, 1)
+    }
+
+    func testHistory() {
+        var history = UndoHistory<Int>()
+        history.end(1)
+        XCTAssertNil(history.undo())
+        for value in 1...150 {
+            history.begin(value - 1)
+            history.end(value)
+        }
+        XCTAssertEqual(history.undoSteps.count, 100)
+        XCTAssertEqual(history.undo(), .init(before: 149, after: 150))
+        history.begin(149)
+        history.end(7)
+        XCTAssertNil(history.redo())
     }
 
     func testUndoingAPresetBringsBackSetupInputsAndName() throws {
@@ -97,6 +156,24 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual([0, 1, 2].map { state.setup![$0, 0].level }, [-3, -9, 0])
     }
 
+    func testMovingAFaderToOffKeepsTheOthersInSight() {
+        let state = connected().state
+        state.edit { $0.link(channel: 2); $0[0, 0].level = -30; $0[2, 0].level = -10 }
+        state.selection = [0, 2]
+        state.setLevel(MixGain.floorDb, channel: 0, mix: 0)
+        XCTAssertEqual([0, 2].map { state.setup![$0, 0].level }, [MixGain.floorDb, -40])
+        state.undo()
+        XCTAssertEqual([0, 2].map { state.setup![$0, 0].level }, [-30, -10])
+    }
+
+    func testResettingAFaderSetsTheSelectionToTheSameLevel() {
+        let state = connected().state
+        state.edit { $0[0, 0].level = -30; $0[1, 0].level = -10 }
+        state.selection = [0, 1]
+        state.resetLevel(channel: 0, mix: 0)
+        XCTAssertEqual([0, 1].map { state.setup![$0, 0].level }, [0, 0])
+    }
+
     func testActionsApplyToTheSelectionOnlyFromInsideIt() {
         let state = connected().state
         state.selection = [0, 1]
@@ -117,6 +194,12 @@ final class EditingTests: XCTestCase {
         state.selection = [0, 1]
         state.toggleLink(channel: 0)
         XCTAssertEqual(state.selection, [0])
+        state.selection = [3]
+        state.toggleLink(channel: 3)
+        XCTAssertEqual(state.selection, [2])
+        state.selection = [0, 2]
+        state.toggleLink(channel: 2)
+        XCTAssertFalse(state.setup!.isLinked(0) || state.setup!.isLinked(2))
     }
 
     // MARK: - Outputs
@@ -131,5 +214,28 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual(state.outputLevel(0, in: reading), -33)
         state.userSetOutputMute(wValue: 0, muted: true)
         XCTAssertEqual(state.outputLevel(0, in: reading), -.infinity)
+    }
+
+    func testTheFrontPanelMasterMuteAndDigitalOutputs() {
+        let state = connected(.scarlett18i20).state
+        var reading = PeakReading.empty
+        reading.mixer[0] = -10
+        state.applyFrontPanel(.init(potAttenuationDb: 0, dim: true, mute: false))
+        XCTAssertEqual(state.outputLevel(0, in: reading), -28)
+        state.applyFrontPanel(.init(potAttenuationDb: 0, dim: false, mute: true))
+        XCTAssertEqual(state.outputLevel(0, in: reading), -.infinity)
+        let digital = state.profile.physicalOutputs.map(\.wValue).first { !state.profile.hasGainStage(wValue: $0) }!
+        state.edit { $0.outputs[digital] = .m1 }
+        XCTAssertEqual(state.outputLevel(digital, in: reading), -10)
+        state.userSetMasterMute(true)
+        XCTAssertEqual(state.outputLevel(digital, in: reading), -.infinity)
+        XCTAssertEqual(state.sourceLevel(ofOutput: digital, in: reading), -10)
+    }
+
+    func testMonoNamesEverythingElseThatPlaysTheMix() {
+        let state = connected().state
+        state.edit { ($0.outputs[2], $0.outputs[3]) = (.m1, .m2); ($0.outputs[4], $0.outputs[5]) = (.m3, .m4) }
+        state.userSetCaptureRoute(channel: 6, to: .m2)
+        XCTAssertEqual(state.listeners(toMixPair: 0, except: state.physicalOutputGroups[0]), ["Phones 1", "USB 7"])
     }
 }

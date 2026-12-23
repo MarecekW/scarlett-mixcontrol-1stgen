@@ -16,49 +16,47 @@ struct Adjustable: ViewModifier {
     /// Up or down one step; finer with Shift.
     let step: (_ direction: Double, _ isFine: Bool) -> Void
     let reset: () -> Void
-    /// true when a drag or scroll begins, false when it's over: one undo step.
+    /// true when a drag, scroll or run of key presses begins, false when it's
+    /// over: one undo step.
     let editing: (Bool) -> Void
 
     /// Kept apart from `position`, which may snap or round.
     @State private var drag: (position: Double, travelled: CGFloat)?
+    /// Goes back to false when a drag ends in any way, also when it's cancelled.
+    @GestureState private var isDragging = false
     @State private var scrollPosition: Double?
     @State private var scrollMonitor: Any?
-    @State private var scrollEnd: Task<Void, Never>?
+    /// Ends a scroll or run of key presses.
+    @State private var runEnd: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         content
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 2).onChanged(dragged).onEnded { _ in endDrag() })
-            .simultaneousGesture(TapGesture(count: 2).onEnded(resetOnce))
-            .simultaneousGesture(TapGesture().modifiers(.option).onEnded(resetOnce))
+            .gesture(DragGesture(minimumDistance: 2)
+                .updating($isDragging) { _, isDragging, _ in isDragging = true }
+                .onChanged(dragged).onEnded { _ in endDrag() })
+            .onChange(of: isDragging) { if !isDragging { endDrag() } }
+            .simultaneousGesture(TapGesture(count: 2).onEnded(reset))
+            .simultaneousGesture(TapGesture().modifiers(.option).onEnded(reset))
             .onHover { $0 ? watchScrolling() : stopWatching() }
             .onDisappear {
                 stopWatching()
                 endDrag()
-                endScroll()
+                endRun()
             }
             .focusable()
             .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow], phases: [.down, .repeat]) { press in
                 let isUp = press.key == .upArrow || press.key == .rightArrow
-                stepOnce(isUp ? 1 : -1, isFine: press.modifiers.contains(.shift))
+                inRun { step(isUp ? 1 : -1, press.modifiers.contains(.shift)) }
                 return .handled
             }
+            .help("\(label): \(valueText)\nDouble-click to reset, Shift for finer steps, Option-scroll to change")
             .accessibilityElement()
             .accessibilityLabel(label)
             .accessibilityValue(valueText)
-            .accessibilityAdjustableAction { stepOnce($0 == .increment ? 1 : -1, isFine: false) }
-    }
-
-    private func resetOnce() {
-        editing(true)
-        reset()
-        editing(false)
-    }
-
-    private func stepOnce(_ direction: Double, isFine: Bool) {
-        editing(true)
-        step(direction, isFine)
-        editing(false)
+            .accessibilityAdjustableAction { direction in
+                inRun { step(direction == .increment ? 1 : -1, false) }
+            }
     }
 
     private func endDrag() {
@@ -86,7 +84,9 @@ struct Adjustable: ViewModifier {
         guard scrollMonitor == nil else { return }
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
             guard event.modifierFlags.contains(.option) else { return event }
-            scrolled(by: event.scrollingDeltaY / (event.hasPreciseScrollingDeltas ? 400 : 40))
+            // Only what the fingers do; the momentum after them could reach
+            // the next fader.
+            if event.momentumPhase.isEmpty { scrolled(event) }
             return nil
         }
     }
@@ -96,21 +96,37 @@ struct Adjustable: ViewModifier {
         scrollMonitor = nil
     }
 
-    private func scrolled(by distance: Double) {
-        if scrollPosition == nil { editing(true) }
-        let new = min(max((scrollPosition ?? position) + distance, 0), 1)
-        scrollPosition = new
-        position = new
-        scrollEnd?.cancel()
-        scrollEnd = Task {
-            try? await Task.sleep(for: .milliseconds(400))
-            if !Task.isCancelled { endScroll() }
+    /// Up is more, whichever way the window scrolls.
+    private func scrolled(_ event: NSEvent) {
+        let isFine = event.modifierFlags.contains(.shift)
+        // With Shift, macOS turns a mouse wheel sideways.
+        let delta = isFine && event.scrollingDeltaY == 0 ? event.scrollingDeltaX : event.scrollingDeltaY
+        let up = event.isDirectionInvertedFromDevice ? -delta : delta
+        guard up != 0 else { return }
+        let distance = up / (event.hasPreciseScrollingDeltas ? 400 : 40) * (isFine ? 0.2 : 1)
+        inRun {
+            let new = min(max((scrollPosition ?? position) + distance, 0), 1)
+            scrollPosition = new
+            position = new
         }
     }
 
-    private func endScroll() {
-        scrollEnd?.cancel()
-        guard scrollPosition != nil else { return }
+    // MARK: - Runs of small changes
+
+    private func inRun(_ change: () -> Void) {
+        if runEnd == nil { editing(true) }
+        change()
+        runEnd?.cancel()
+        runEnd = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { endRun() }
+        }
+    }
+
+    private func endRun() {
+        guard let end = runEnd else { return }
+        end.cancel()
+        runEnd = nil
         scrollPosition = nil
         editing(false)
     }

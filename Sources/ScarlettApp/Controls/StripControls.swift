@@ -15,7 +15,7 @@ struct StripButtonStyle: ButtonStyle {
             .font(.system(size: fontSize, weight: .semibold))
             .lineLimit(1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle((isOn ? litText : isImplied ? RGB(0xff9c96) : RGB(0xd0d4d8)).color)
+            .foregroundStyle((isOn ? litText : isImplied ? Palette.impliedMute : Palette.buttonText).color)
             .background(isOn ? lit.color : .white.opacity(configuration.isPressed ? 0.16 : 0.09))
             .overlay { if isImplied, !isOn { Rectangle().strokeBorder(lit.color) } }
             .contentShape(Rectangle())
@@ -31,7 +31,7 @@ struct MuteButton: View {
 
     var body: some View {
         Button(title, action: action)
-            .buttonStyle(StripButtonStyle(isOn: isOn, lit: Palette.mute, litText: RGB(0xffffff), isImplied: isImplied))
+            .buttonStyle(StripButtonStyle(isOn: isOn, lit: Palette.mute, litText: Palette.white, isImplied: isImplied))
             .help(isImplied && !isOn ? "Silenced by another solo" : "Mute")
             .accessibilityLabel("Mute \(label)")
             .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -76,7 +76,11 @@ struct PairButton: View {
 struct TagButton: View {
     let title: String
     let help: String
+    /// What it switches, for VoiceOver.
+    let label: String
     let isOn: Bool
+    /// Given if it can't be used now, and why.
+    var unavailable: String?
     let action: () -> Void
 
     var body: some View {
@@ -84,7 +88,11 @@ struct TagButton: View {
             .buttonStyle(StripButtonStyle(isOn: isOn, lit: Palette.tag, fontSize: 9))
             .tracking(-0.2)
             .clipShape(RoundedRectangle(cornerRadius: 2))
-            .help(help)
+            .disabled(unavailable != nil)
+            .opacity(unavailable != nil && !isOn ? 0.4 : 1)
+            .help(unavailable ?? help)
+            .accessibilityLabel("\(title) \(label)")
+            .accessibilityHint(unavailable ?? help)
             .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -93,7 +101,7 @@ struct TagButton: View {
 struct SourceMenu<Items: View>: View {
     let title: String
     let label: String
-    var tint: RGB?
+    var fill = Palette.field
     @ViewBuilder let items: Items
 
     var body: some View {
@@ -102,7 +110,7 @@ struct SourceMenu<Items: View>: View {
                 .lineLimit(1).minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .padding(.horizontal, 3)
-                .background(tint?.color ?? .black.opacity(0.38))
+                .background(fill)
                 .clipShape(RoundedRectangle(cornerRadius: 2))
                 .contentShape(Rectangle())
         }
@@ -115,12 +123,12 @@ struct SourceMenu<Items: View>: View {
 
 /// A level that can be clicked and typed over.
 struct LevelField: View {
-    @Binding var db: Double
+    let db: Double
     /// Also set from outside, by "Set Level…".
     @Binding var isTyping: Bool
     let scale: LevelScale
     let label: String
-    var editing: (Bool) -> Void = { _ in }
+    let set: (Double) -> Void
 
     @State private var text = ""
     @FocusState private var isFocused: Bool
@@ -140,37 +148,36 @@ struct LevelField: View {
                     }
             } else {
                 Button(LevelText.fader(db)) { isTyping = true }
+                    .accessibilityValue(LevelText.fader(db) + " dB")
                     .buttonStyle(ReadoutStyle())
                     .help("Click to type a level")
             }
         }
         .modifier(ReadoutFace())
-        .accessibilityLabel("\(label) level in dB")
+        .accessibilityLabel("\(label) level")
     }
 
     private func commit() {
         guard isTyping else { return }   // Enter, and then the lost focus
         isTyping = false
-        guard let typed = LevelText.parse(text) else { return }
-        editing(true)
-        db = scale.clamped(typed)
-        editing(false)
+        if let typed = LevelText.parse(text) { set(scale.clamped(typed)) }
     }
 }
 
 /// The highest peak since it was last cleared.
 struct PeakField: View {
     let peak: Double
+    let isClipped: Bool
     let clear: () -> Void
 
     var body: some View {
-        let isClipped = peak >= LevelText.clip
-        Button(LevelText.peak(peak), action: clear)
+        let text = isClipped ? "CLIP" : LevelText.fader(peak)
+        Button(text, action: clear)
             .buttonStyle(ReadoutStyle())
-            .modifier(ReadoutFace(text: isClipped ? RGB(0xffffff) : RGB(0xa9aeb4), fill: isClipped ? Palette.mute.color : nil))
+            .modifier(ReadoutFace(text: isClipped ? Palette.white : Palette.scaleText, fill: isClipped ? Palette.mute.color : nil))
             .help("Highest peak. Click to clear.")
             .accessibilityLabel("Highest peak")
-            .accessibilityValue(LevelText.peak(peak))
+            .accessibilityValue(text)
     }
 }
 
@@ -188,6 +195,40 @@ struct ReadoutFace: ViewModifier {
         content.font(.system(size: 10).monospacedDigit()).lineLimit(1)
             .foregroundStyle(text.color)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(fill ?? .black.opacity(0.38))
+            .background(fill ?? Palette.field)
+    }
+}
+
+/// A name that's changed when typing is over: with Enter, or on leaving the
+/// field.  Esc keeps the old one.
+struct NameField: View {
+    let name: String
+    /// Shown while it has none.
+    let placeholder: String
+    let label: String
+    let rename: (String) -> Void
+
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .textFieldStyle(.roundedBorder)
+            .focused($isFocused)
+            .onAppear { text = name }
+            .onChange(of: name) { text = name }
+            .onSubmit(commit)
+            .onExitCommand {
+                text = name
+                isFocused = false
+            }
+            .onChange(of: isFocused) { if !isFocused { commit() } }
+            .onDisappear(perform: commit)
+            .accessibilityLabel(label)
+    }
+
+    private func commit() {
+        let new = String(text.trimmingCharacters(in: .whitespaces).prefix(24))
+        if new != name { rename(new) }
     }
 }

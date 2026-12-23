@@ -17,6 +17,11 @@ extension MixerState {
         }
     }
 
+    func clearSelection() {
+        selection = []
+        selectionAnchor = nil
+    }
+
     /// The channels an action on this one applies to: all selected ones if
     /// it's among several.
     func targets(of channel: Int) -> [Int] {
@@ -33,12 +38,18 @@ extension MixerState {
         edit { setup in for channel in channels { change(&setup[channel, mix]) } }
     }
 
+    /// Set a fader, and those selected with it, to the same level.
+    func resetLevel(_ db: Double = 0, channel: Int, mix: Int) {
+        editSends(of: channel, mix: mix) { $0.level = db }
+    }
+
     /// Move a fader, and those selected with it by as much.
     func setLevel(_ db: Double, channel: Int, mix: Int) {
         guard let start = history.start?.setup ?? setup else { return }
         let from = start[channel, mix].level
-        // From off there's no distance to move the others by.
-        let distance = from > MixGain.floorDb ? db - from : 0
+        // Off is as far down as the lowest mark, or the others would drop out
+        // of sight.  From off there's no distance to move them by.
+        let distance = from > MixGain.floorDb ? max(db, LevelScale.lowest) - max(from, LevelScale.lowest) : 0
         let channels = targets(of: channel)
         edit { setup in
             for other in channels {
@@ -105,6 +116,10 @@ extension MixerState {
     }
 
     func toggleLink(channel: Int) {
-        edit { $0.isLinked(channel) ? $0.unlink(channel: channel) : $0.link(channel: channel) }
+        guard let isLinked = setup?.isLinked(channel) else { return }
+        let channels = targets(of: channel)
+        edit { setup in
+            for channel in channels { isLinked ? setup.unlink(channel: channel) : setup.link(channel: channel) }
+        }
     }
 }

@@ -53,8 +53,7 @@ extension MixerState {
         firmware = device.firmwareBCD().map(Int.init)
         serial = device.serialNumber()
         monoMixPairs = []
-        selection = []
-        history = .init()
+        clearSelection()
         hwMonitor = nil
         pairAttens = [:]
         outputMutes = [:]
@@ -73,6 +72,7 @@ extension MixerState {
         loadSetup(from: device)
         connection = .connected
         selectedMix = store.selectedMix(for: profile)
+        clearUndo()
 
         logEvent(.info, "Connection", "Connected to \(profile.displayName)"
                  + (firmware.map { " (firmware \($0))" } ?? ""))
@@ -119,6 +119,7 @@ extension MixerState {
     @discardableResult
     func userLoadFromDevice() -> Bool {
         guard let sync else { return false }
+        defer { clearUndo() }
         sync.waitUntilSent()
         readHardware()
         let sent = sync.lastSent
@@ -142,7 +143,6 @@ extension MixerState {
         }
         sendSetup()   // only what couldn't be taken as it was
         scheduleSave()
-        history = .init()
         logEvent(.info, "Setup", "Reloaded from the interface")
         return true
     }

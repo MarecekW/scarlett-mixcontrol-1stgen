@@ -315,6 +315,16 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         return sources.map(\.displayName).joined(separator: " / ")
     }
 
+    /// "3", or "3+4" for a linked pair.
+    public func number(ofStrip channel: Int) -> String {
+        isLinked(channel) ? Self.pairNumber(of: channel) : "\(channel + 1)"
+    }
+
+    /// "3+4" for either of the two.
+    public static func pairNumber(of index: Int) -> String {
+        "\(leftOfPair(index) + 1)+\(leftOfPair(index) + 2)"
+    }
+
     /// The name given to a strip, or else its source.
     public func title(ofChannel channel: Int) -> String {
         let left = strip(of: channel)

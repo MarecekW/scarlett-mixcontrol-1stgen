@@ -36,12 +36,20 @@ enum Palette {
     static let namePlate = RGB(grey: 64)
 
     static let text = RGB(0xe4e6e8)
-    static let secondaryText = RGB(0xa3a8ae)
+    static let scaleText = RGB(0xaeb3b8)
+    static let buttonText = RGB(0xd0d4d8)
+    static let white = RGB(0xffffff)
     static let mute = RGB(0xe0383c)
     static let solo = RGB(0xffc53d)
     static let lit = RGB(0xdfe1e4)
     static let tag = RGB(0xe0b04a)
     static let onLight = RGB(0x1d1500)
+    static let impliedMute = RGB(0xff9c96)
+    static let faderLine = RGB(0xc4c8cc)
+    static let silentFaderLine = RGB(grey: 117)
+    static let tick = RGB(0x7d8288)
+    /// Behind menus and numbers on a strip of any colour.
+    static let field = Color.black.opacity(0.38)
 
     static let meterLow = RGB(0x2fcf7c)
     static let meterMid = RGB(0xffc83d)
@@ -52,6 +60,16 @@ enum Palette {
         RGB(grey: 126), RGB(0xe5484d), RGB(0xee7a2b), RGB(0xc99512), RGB(0x3fae4e), RGB(0x12a67c),
         RGB(0x1297b8), RGB(0x3b7bff), RGB(0x6e5bff), RGB(0xa24bf0), RGB(0xe0438f), RGB(0xb8734a),
     ]
+
+    // MARK: - Tinting
+
+    static func strip(_ tint: RGB?, isSilent: Bool) -> RGB {
+        isSilent ? (tint ?? silentStrip).over(silentStrip, 0.05) : (tint ?? strip).over(strip, 0.36)
+    }
+
+    static func plate(_ tint: RGB?) -> RGB { tint?.over(RGB(0x080b14), 0.76) ?? namePlate }
+
+    static func routeField(_ tint: RGB?) -> Color { tint?.over(RGB(grey: 17), 0.62).color ?? field }
 
     /// nil for no colour, and for an index from a later version.
     static func choice(_ index: Int?) -> RGB? {
