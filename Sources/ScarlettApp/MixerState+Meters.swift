@@ -8,10 +8,12 @@ extension MixerState {
     /// Connect, then keep the meters going while something shows them.
     func runMeters() async {
         var lastTick = Date(), lastClockRead = Date.distantPast
+        var hasOldPeaks = true
         while !Task.isCancelled {
             guard let device, isConnected else {
                 attemptConnect()
                 if !isConnected { try? await Task.sleep(for: .seconds(2)) }
+                hasOldPeaks = true
                 lastTick = Date()
                 continue
             }
@@ -22,12 +24,16 @@ extension MixerState {
             }
             let app = AppController.shared
             guard (!NSApp.isHidden && app.isMainWindowOnScreen) || app.isPanelOnScreen else {
+                hasOldPeaks = true
                 // Blank, so opening a window doesn't flash an old level.
                 if peaks != .empty { (peaks, peaksHeld) = (.empty, .empty) }
                 try? await Task.sleep(for: .milliseconds(profile.hasHardwareMonitorControls ? 100 : 500))
                 lastTick = Date()
                 continue
             }
+            // The interface holds each peak until it's read.
+            if hasOldPeaks { _ = try? device.readPeaks() }
+            hasOldPeaks = false
             let now = Date()
             readMeters(device, decay: Self.decayDbPerSecond * now.timeIntervalSince(lastTick))
             lastTick = now
