@@ -31,6 +31,10 @@ extension MixerState {
             let now = Date()
             readMeters(device, decay: Self.decayDbPerSecond * now.timeIntervalSince(lastTick))
             lastTick = now
+            guard isConnected else {
+                try? await Task.sleep(for: .seconds(2))
+                continue
+            }
             if now.timeIntervalSince(lastClockRead) >= 1 {
                 lastClockRead = now
                 readClock()

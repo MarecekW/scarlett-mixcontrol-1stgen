@@ -29,6 +29,7 @@ extension MixerState {
 
     // MARK: - Levels
 
+    /// For display; 0 while it isn't known.
     func pairAtten(leftWValue: UInt16) -> Double { pairAttens[leftWValue] ?? 0 }
     func outputMuted(_ output: UInt16) -> Bool { outputMutes[output] ?? false }
 
@@ -40,6 +41,7 @@ extension MixerState {
 
     /// Lower Monitor for a moment; its fader keeps its place.
     func userToggleDim() {
+        guard pairAttens[monitorPairLeftWValue] != nil else { return }
         dimEnabled.toggle()
         sendLevel(ofPair: monitorPairLeftWValue)
     }
@@ -55,19 +57,17 @@ extension MixerState {
         sync?.perform { try $0.setMute(.master, muted: muted) }
     }
 
-    /// What a pair's fader comes out as.
-    private func effectiveLevel(ofPair left: UInt16) -> Double {
-        let level = pairAtten(leftWValue: left)
-        guard left == monitorPairLeftWValue else { return level }
+    /// What a pair's fader comes out as; nil if it isn't known.
+    private func effectiveLevel(ofPair left: UInt16) -> Double? {
+        guard let level = pairAttens[left], left == monitorPairLeftWValue else { return pairAttens[left] }
         let panel = frontPanelControlsMonitor ? hwMonitor : nil
         if panel?.mute == true { return MixGain.floorDb }
         return dimEnabled || panel?.dim == true ? max(MixGain.floorDb, level - Self.dimDb) : level
     }
 
     func sendLevel(ofPair left: UInt16) {
-        guard isConnected, let group = physicalOutputGroups.first(where: { $0.outputs.first?.wValue == left })
-        else { return }
-        let level = effectiveLevel(ofPair: left)
+        guard isConnected, let group = physicalOutputGroups.first(where: { $0.outputs.first?.wValue == left }),
+              let level = effectiveLevel(ofPair: left) else { return }
         sync?.set(Dictionary(uniqueKeysWithValues: group.outputs.map {
             (.outputLevel($0.wValue), attenuationBytes(db: level))
         }))
@@ -94,7 +94,7 @@ extension MixerState {
         }
         for group in menuBarEligibleGroups {
             let levels = group.outputs.compactMap { image[.outputLevel($0.wValue)].map(attenuationDb) }
-            guard let left = group.outputs.first?.wValue, !levels.isEmpty else { continue }
+            guard let left = group.outputs.first?.wValue, levels.count == group.outputs.count else { continue }
             pairAttens[left] = levels.reduce(0, +) / Double(levels.count)
         }
 
@@ -104,7 +104,9 @@ extension MixerState {
         let monitor = monitorPairLeftWValue
         dimEnabled = false
         if let saved = store.monitorLevel(for: profile),
-           image[.outputLevel(monitor)] == attenuationBytes(db: saved.sent) {
+           physicalOutputGroups[0].outputs.allSatisfy({
+               image[.outputLevel($0.wValue)] == attenuationBytes(db: saved.sent)
+           }) {
             pairAttens[monitor] = saved.fader
             dimEnabled = saved.isDimmed
         }
@@ -113,8 +115,9 @@ extension MixerState {
     // MARK: - 18i20 front panel
 
     /// The 18i20 only reports its knob and its Dim and Mute buttons; the app
-    /// has to apply them.  Until the knob is moved it can only turn Monitor
-    /// down: one that never did anything may be all the way up.
+    /// has to apply them.  The knob picks up the fader as on other mixers:
+    /// it moves it once it's at or below it, so it never makes a sudden jump
+    /// up.  One that never did anything may be all the way up.
     func applyFrontPanel(_ panel: HardwareMonitorState) {
         let old = hwMonitor
         guard panel != old else { return }
@@ -124,9 +127,8 @@ extension MixerState {
         guard frontPanelControlsMonitor else { return }
 
         let monitor = monitorPairLeftWValue, knob = panel.potAttenuationDb
-        if old.map({ $0.potAttenuationDb != knob }) ?? (knob < pairAtten(leftWValue: monitor)) {
-            pairAttens[monitor] = knob
-        }
+        guard let fader = pairAttens[monitor] else { return }
+        if knob <= fader || old?.potAttenuationDb == fader { pairAttens[monitor] = knob }
         sendLevel(ofPair: monitor)
     }
 

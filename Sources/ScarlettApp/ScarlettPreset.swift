@@ -71,6 +71,7 @@ struct LoadedPreset: Codable, Equatable {
 
 enum ScarlettPresetError: LocalizedError {
     case notConnected
+    case nothingToSave
     case unknownLegacyDevice
     case deviceMismatch(preset: String, connected: String)
     case invalid(String)
@@ -79,6 +80,8 @@ enum ScarlettPresetError: LocalizedError {
         switch self {
         case .notConnected:
             return "No Scarlett is connected."
+        case .nothingToSave:
+            return "The mixer isn't set up yet, so there is nothing to save."
         case .unknownLegacyDevice:
             return "This old preset doesn't say which Scarlett it was made on."
         case .deviceMismatch(let preset, let connected):

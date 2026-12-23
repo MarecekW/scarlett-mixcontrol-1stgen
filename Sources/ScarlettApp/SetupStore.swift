@@ -36,6 +36,22 @@ struct SetupStore {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
     }
 
+    /// The value under a current key.  Data from older versions counts only
+    /// while there's nothing under it: going back to that later would undo
+    /// everything since.  What can't be used is kept aside, because the next
+    /// save replaces it.
+    private func read<T: Decodable>(_ type: T.Type, _ key: String, orOld old: () -> T?,
+                                    isUsable: (T) -> Bool = { _ in true }) -> T? {
+        guard defaults.object(forKey: key) != nil else { return old() }
+        if let value = read(type, key), isUsable(value) { return value }
+        keepCopy(key)
+        return nil
+    }
+
+    private func keepCopy(_ key: String) {
+        defaults.set(defaults.object(forKey: key), forKey: key + ".unreadable")
+    }
+
     private func write(_ value: some Encodable, _ key: String) {
         if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key) }
     }
@@ -44,10 +60,18 @@ struct SetupStore {
 
     /// The saved setup, and the pairs that had to be unlinked to convert it.
     func setup(for profile: DeviceProfile) -> (setup: MixerSetup, unlinked: [Int])? {
-        if let saved = read(MixerSetup.self, Key.setup.of(profile)), saved.isValid(for: profile) {
-            return (saved, [])
-        }
-        return legacySetup(for: profile)
+        var unlinked: [Int] = []
+        let setup = read(MixerSetup.self, Key.setup.of(profile), orOld: {
+            let old = legacySetup(for: profile)
+            unlinked = old?.unlinked ?? []
+            return old?.setup
+        }, isUsable: { $0.isValid(for: profile) })
+        return setup.map { ($0, unlinked) }
+    }
+
+    /// There is a saved setup, but `setup(for:)` can't use it.
+    func setupIsUnreadable(for profile: DeviceProfile) -> Bool {
+        defaults.object(forKey: Key.setup.of(profile)) != nil && setup(for: profile) == nil
     }
 
     func save(_ setup: MixerSetup) {
@@ -69,12 +93,13 @@ struct SetupStore {
     // MARK: - USB inputs
 
     func usbInputs(for profile: DeviceProfile) -> [Int: MixBus] {
-        var inputs = read([Int: MixBus].self, Key.usbInputs.of(profile))
-        if inputs == nil, let old = read([UInt16: UInt8].self, "scarlett.captureRoutes.v2.\(profile.productID)") {
-            inputs = Dictionary(uniqueKeysWithValues: old.compactMap { input, source in
-                MixBus(rawValue: source).map { (Int(input), $0) }
-            })
-        }
+        let inputs = read([Int: MixBus].self, Key.usbInputs.of(profile), orOld: {
+            read([UInt16: UInt8].self, "scarlett.captureRoutes.v2.\(profile.productID)").map { old in
+                Dictionary(uniqueKeysWithValues: old.compactMap { input, source in
+                    MixBus(rawValue: source).map { (Int(input), $0) }
+                })
+            }
+        })
         return (inputs ?? [:]).filter { input, source in
             (0..<profile.usbInputCount).contains(input) && profile.supportedWireByte(for: source) != nil
         }
@@ -89,19 +114,32 @@ struct SetupStore {
     /// nil instead of an error, so one bad entry doesn't lose the whole list.
     private struct Readable<Value: Decodable>: Decodable {
         let value: Value?
+        init(value: Value?) { self.value = value }
         init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
     }
 
     func presets() -> [ScarlettPreset] {
-        if let saved = read([Readable<ScarlettPreset>].self, Key.presets.rawValue) { return saved.compactMap(\.value) }
-        let old = read([Readable<LegacyPreset>].self, "scarlett.presets.v1") ?? []
-        return old.compactMap { try? $0.value?.converted() }
+        let key = Key.presets.rawValue
+        guard let presets = read([Readable<ScarlettPreset>].self, key, orOld: {
+            read([Readable<LegacyPreset>].self, "scarlett.presets.v1")?.map { .init(value: try? $0.value?.converted()) }
+        }) else { return [] }
+        let readable = presets.compactMap(\.value)
+        if readable.count < presets.count, defaults.object(forKey: key) != nil { keepCopy(key) }
+        return readable
     }
 
     func save(_ presets: [ScarlettPreset]) { write(presets, Key.presets.rawValue) }
 
     func loadedPreset(for profile: DeviceProfile) -> LoadedPreset? {
-        if let saved = read(LoadedPreset.self, Key.loadedPreset.of(profile)) { return saved }
+        read(LoadedPreset?.self, Key.loadedPreset.of(profile), orOld: { legacyLoadedPreset(for: profile) }) ?? nil
+    }
+
+    /// nil is saved too, so that the old version's doesn't come back.
+    func save(_ loaded: LoadedPreset?, for profile: DeviceProfile) {
+        write(loaded, Key.loadedPreset.of(profile))
+    }
+
+    private func legacyLoadedPreset(for profile: DeviceProfile) -> LoadedPreset? {
         struct Legacy: Decodable {
             struct Content: Decodable {
                 var routes: [UInt16: UInt8], mixerSources: [UInt8]
@@ -117,11 +155,6 @@ struct SetupStore {
                                 solos: content.mixerSolos, sources: content.mixerSources, names: content.mixerNames,
                                 linkedLefts: content.linkedLefts, routes: content.routes)
         return mixer.converted(for: profile).map { LoadedPreset(source: old.source, baseline: $0.setup) }
-    }
-
-    func save(_ loaded: LoadedPreset?, for profile: DeviceProfile) {
-        // An empty value, not a missing one, or the old version's comes back.
-        write(loaded, Key.loadedPreset.of(profile))
     }
 
     // MARK: - Choices

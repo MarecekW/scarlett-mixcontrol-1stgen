@@ -125,7 +125,7 @@ public final class DeviceSync: @unchecked Sendable {
         // Controls that keep failing don't hold up the others.
         var skipped: Set<DeviceControl> = []
         while let (control, bytes) = lock.withLock({
-            isStopped ? nil : Self.nextWrite(pending, sent: sent, skipping: skipped)
+            isStopped ? nil : Self.nextWrite(pending, sent: sent, stale: stale, skipping: skipped)
         }) {
             do {
                 try device.write(control, bytes)
@@ -173,7 +173,7 @@ public final class DeviceSync: @unchecked Sendable {
     }
 
     /// The next of the pending controls to write, or nil when none is left.
-    static func nextWrite(_ pending: DeviceImage, sent: DeviceImage,
+    static func nextWrite(_ pending: DeviceImage, sent: DeviceImage, stale: Set<DeviceControl>,
                           skipping skipped: Set<DeviceControl>) -> (DeviceControl, [UInt8])? {
         // Sources about to change, by channel, and the bytes they'll hold.
         var sources: [Int: [UInt8]] = [:]
@@ -187,8 +187,9 @@ public final class DeviceSync: @unchecked Sendable {
 
         for (control, bytes) in pending {
             switch control {
-            case .gain(let channel, _) where sent[control] == nil && sources[channel] != nil:
-                // Unknown level on a channel that gets a new source: silence it.
+            case .gain(let channel, _)
+                where (sent[control] == nil || stale.contains(control)) && sources[channel] != nil:
+                // Uncertain level on a channel that gets a new source: silence it.
                 consider(1, control, gainBytes(db: MixGain.floorDb))
             case .gain, .outputLevel, .outputMute:
                 let new = control.loudness(bytes)!

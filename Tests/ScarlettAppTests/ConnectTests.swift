@@ -3,49 +3,6 @@ import ScarlettCore
 import ScarlettTestSupport
 @testable import ScarlettApp
 
-/// A `MixerState` on a fake interface with empty preferences of its own.
-@MainActor
-final class TestRig {
-    let usb: FakeTransport
-    let defaults: UserDefaults
-    let profile: DeviceProfile
-    private(set) var state: MixerState
-    private let suite = "scarlett.tests.\(UUID().uuidString)"
-    private let open: (UInt16) throws -> ScarlettDevice
-
-    init(_ profile: DeviceProfile, reads: FakeTransport.Reads, writesAllowed: Bool = true) {
-        let usb = FakeTransport(reads: reads)
-        self.usb = usb
-        self.profile = profile
-        defaults = UserDefaults(suiteName: suite)!
-        open = { _ in ScarlettDevice(profile: profile, transport: usb, writesAllowed: writesAllowed) }
-        state = MixerState(autoConnect: false, defaults: defaults, openDevice: open)
-    }
-
-    func connect() {
-        state.attemptConnect()
-        state.finishSending()
-    }
-
-    /// Quit and start the app again.
-    func relaunch() {
-        state.finishSending()
-        state = MixerState(autoConnect: false, defaults: defaults, openDevice: open)
-        usb.clearWrites()
-        connect()
-    }
-
-    func assertHolds(_ setup: MixerSetup?, line: UInt = #line) {
-        state.finishSending()
-        guard let setup else { return XCTFail("no setup", line: line) }
-        for (control, bytes) in setup.image(for: profile) {
-            XCTAssertEqual(usb.stored(control), bytes, "\(control)", line: line)
-        }
-    }
-
-    deinit { UserDefaults.standard.removePersistentDomain(forName: suite) }
-}
-
 @MainActor
 final class ConnectTests: XCTestCase {
     func testEveryModelConnects() {
@@ -184,6 +141,11 @@ final class ConnectTests: XCTestCase {
         XCTAssertEqual(monitor(rig), -38)
         rig.state.userToggleDim()
         panel(0)
+        // Turning it down doesn't jump up to it; it picks the fader up below.
+        panel(-1)
+        XCTAssertEqual(monitor(rig), -20)
+        panel(-21)
+        XCTAssertEqual(monitor(rig), -21)
         panel(-5)
         XCTAssertEqual(monitor(rig), -5)
         XCTAssertEqual(rig.state.pairAtten(leftWValue: 0), -5)
@@ -198,6 +160,46 @@ final class ConnectTests: XCTestCase {
         rig.state.frontPanelControlsMonitor = false
         panel(-60, mute: true)
         XCTAssertEqual(monitor(rig), -5)
+    }
+
+    func testAnUnknownMonitorLevelIsLeftAlone() {
+        let rig = TestRig(.scarlett18i20, reads: .real)
+        rig.connect()
+        rig.state.userSetPairAtten(leftWValue: 0, db: -3)
+        rig.state.userSetOutputMute(wValue: 0, muted: true)
+        rig.swap(to: .scarlett18i8, reads: .real)
+        rig.usb.preset(.outputLevel(0), attenuationBytes(db: -40))
+        rig.usb.fail { $0.index == 0x0a00 }
+        rig.connect()
+        rig.usb.fail(nil)
+        XCTAssertFalse(rig.state.outputMuted(0))
+        rig.state.userToggleDim()
+        rig.state.applyFrontPanel(.init(potAttenuationDb: -10, dim: false, mute: false))
+        XCTAssertEqual(monitor(rig), -40)
+    }
+
+    func testAnInterfaceThatDoesNotAnswerIsNotConnected() {
+        let rig = TestRig(.scarlett18i8, reads: .real)
+        rig.usb.fail { _ in true }
+        rig.connect()
+        XCTAssertFalse(rig.state.isConnected)
+    }
+
+    func testLoadingFromTheInterface() {
+        let rig = TestRig(.scarlett18i20, reads: .real)
+        rig.usb.preset(MixerSetup.standard(for: .scarlett18i20).image(for: .scarlett18i20))
+        rig.connect()
+        // Same source twice, and one channel turned down in a mono mix.
+        rig.state.setMono(true, mixPair: 0)
+        rig.state.finishSending()
+        rig.usb.preset(.source(channel: 9), [0, 0])
+        rig.usb.preset(.gain(channel: 0, bus: 0), gainBytes(db: -20))
+        rig.usb.preset(.gain(channel: 0, bus: 1), gainBytes(db: -20))
+        rig.state.userLoadFromDevice()
+        XCTAssertEqual(rig.state.setup?[0, 0].level, -20)
+        XCTAssertEqual(rig.state.setup?.isLinked(16), true)
+        XCTAssertTrue(rig.state.monoMixPairs.isEmpty)
+        rig.assertHolds(rig.state.setup)
     }
 
     func testTheLastUsedModelIsPreferred() {

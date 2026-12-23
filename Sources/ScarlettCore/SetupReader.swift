@@ -47,9 +47,9 @@ extension MixerSetup {
         self.init(profile: profile)
         outputs = reading.outputs
         for ch in channels.indices {
-            channels[ch].source = reading.sources[ch]
             for bus in mixes.indices { channels[ch].sends[bus] = Self.send(reading.gains[ch], bus: bus) }
         }
+        takeSources(from: reading, profile: profile)
         let linked = LinkInference.linkedPairs(gains: reading.gains, hasSource: reading.sources.map { $0 != .off })
         for left in linked {
             // Mixes the pair is silent in say nothing about its pan.
@@ -65,9 +65,11 @@ extension MixerSetup {
     /// Take over what was changed on the interface behind the app's back.
     /// Where a strip still reads as last sent, its settings stay: a muted
     /// channel is muted, not a fader at −∞.
-    public mutating func update(from reading: InterfaceReading, lastSent: DeviceImage) {
+    /// Returns the mixes that differ.
+    public mutating func update(from reading: InterfaceReading, lastSent: DeviceImage,
+                                profile: DeviceProfile) -> Set<Int> {
         outputs.merge(reading.outputs) { $1 }
-        for ch in channels.indices { channels[ch].source = reading.sources[ch] }
+        takeSources(from: reading, profile: profile)
 
         /// Whether a channel still has the gains last sent for this mix.
         func isUnchanged(_ channel: Int, _ mix: Int) -> Bool {
@@ -88,12 +90,25 @@ extension MixerSetup {
                 self[strip, mix].isSoloed = false
             }
         }
+        let linkedBefore = linkedChannels
         for channel in Set(changed.map(\.channel)) { unlink(channel: channel) }
         for (channel, mix) in changed {
             channels[channel].sends[mix] = isStereoMix(mix)
                 ? Self.send(reading.gains[channel], bus: mix)
                 : Send(level: reading.gains[channel][mix])
         }
+        for left in linkedBefore.subtracting(linkedChannels) { _ = linkIfPlainStereo(left: left) }
+        return Set(changed.map(\.mix))
+    }
+
+    /// Other software can leave a source on two channels, or one this model
+    /// doesn't have.  Neither can be saved, so those become Off.
+    private mutating func takeSources(from reading: InterfaceReading, profile: DeviceProfile) {
+        for ch in channels.indices {
+            let source = reading.sources[ch]
+            channels[ch].source = profile.supportedWireByte(for: source) == nil ? .off : source
+        }
+        removeDuplicateSources()
     }
 
     /// The level and pan behind the two gains of the stereo mix `bus` is in.

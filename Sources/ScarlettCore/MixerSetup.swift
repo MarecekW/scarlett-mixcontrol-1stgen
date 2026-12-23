@@ -289,12 +289,13 @@ public struct MixerSetup: Codable, Equatable, Sendable {
         for ch in strips { self[ch, destination] = self[ch, source] }
     }
 
-    /// This setup with another one's mix names and colours, or channel
-    /// colours, where it has none at all: presets from before those existed
-    /// shouldn't clear them.
-    public func keepingAppearance(of other: MixerSetup) -> MixerSetup {
+    /// This setup with what it leaves open taken from another one: outputs
+    /// that aren't set, and mix names, mix colours and channel colours if it
+    /// has none at all (presets from before those existed).
+    public func filled(from other: MixerSetup) -> MixerSetup {
         guard productID == other.productID else { return self }
         var result = self
+        result.outputs.merge(other.outputs) { own, _ in own }
         if mixes.allSatisfy({ $0 == Mix() }) { result.mixes = other.mixes }
         if channels.allSatisfy({ $0.color == nil }) {
             for ch in channels.indices { result.channels[ch].color = other.channels[ch].color }

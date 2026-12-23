@@ -472,9 +472,7 @@ extension ScarlettDevice {
     }
 
     public func getOutputAttenuation(outputWValue: UInt16) throws -> Double {
-        let r = try read(.outputLevel(outputWValue))
-        let raw = UInt16(r[0]) | (UInt16(r[1]) << 8)
-        return Double(Int16(bitPattern: raw)) / 256.0
+        try attenuationDb(read(.outputLevel(outputWValue)))
     }
 
     public func getOutputMute(outputWValue: UInt16) throws -> Bool {
@@ -599,11 +597,7 @@ extension ScarlettDevice {
     }
 
     public func getAttenuation(_ bus: SignalOut) throws -> Double {
-        let r = try controlIn(cmd: 0x01, value: 0x0200 + bus.rawValue, index: 0x0a00, length: 2)
-        let raw = UInt16(r[0]) | (UInt16(r[1]) << 8)
-        // Decoder is the inverse of `attenuationBytes`: signed Int16 / 256.
-        // [0x00, 0x00] → 0 dB; [0x00, 0xff] → -1 dB; [0x00, 0x80] → -128 dB.
-        return Double(Int16(bitPattern: raw)) / 256.0
+        try attenuationDb(controlIn(cmd: 0x01, value: 0x0200 + bus.rawValue, index: 0x0a00, length: 2))
     }
 
     public func getImpedance(channel: Int) throws -> Impedance {

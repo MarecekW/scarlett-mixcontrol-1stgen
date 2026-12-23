@@ -18,7 +18,7 @@ extension MixerState {
     private func apply(_ preset: ScarlettPreset) throws {
         guard isConnected else { throw ScarlettPresetError.notConnected }
         try preset.validate(for: profile)
-        replaceSetup(setup.map(preset.setup.keepingAppearance) ?? preset.setup)
+        replaceSetup(setup.map(preset.setup.filled) ?? preset.setup)
     }
 
     // MARK: - Saving
@@ -47,7 +47,7 @@ extension MixerState {
     }
 
     func userExportSnapshot(to url: URL) throws {
-        guard let setup else { throw ScarlettPresetError.notConnected }
+        guard let setup else { throw ScarlettPresetError.nothingToSave }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let name = url.deletingPathExtension().lastPathComponent

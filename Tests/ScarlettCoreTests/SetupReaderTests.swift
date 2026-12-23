@@ -64,7 +64,7 @@ final class SetupReaderTests: XCTestCase {
         change(device)
         let reading = try XCTUnwrap(device.readMixer())
         var result = setup
-        result.update(from: reading, lastSent: sent)
+        _ = result.update(from: reading, lastSent: sent, profile: profile)
         // Whatever the settings became, they send what the interface holds.
         for (control, bytes) in result.image(for: profile) {
             guard let read = reading.image[control] else { continue }
@@ -114,5 +114,23 @@ final class SetupReaderTests: XCTestCase {
         let result = try loaded(setup) { self.write($0, 17, 0, -10) }
         XCTAssertFalse(result.isLinked(16))
         XCTAssertEqual(result[16, 0].pan, -1)
+    }
+
+    func testLoadingAPairMovedTogetherKeepsItLinked() throws {
+        let result = try loaded(.standard(for: profile)) {
+            for bus in 0..<8 { self.write($0, 16 + bus % 2, bus, -10) }
+        }
+        XCTAssertTrue(result.isLinked(16))
+        XCTAssertEqual(result[16, 0], .init(level: -10))
+    }
+
+    func testASourceOnTwoChannelsIsTakenOnce() throws {
+        let (device, _) = device(profile, holding: .standard(for: profile))
+        try device.setMixerSource(channel: 9, source: .daw1)
+        let reading = try XCTUnwrap(device.readMixer())
+        XCTAssertTrue(MixerSetup(reading: reading, profile: profile).isValid(for: profile))
+        var setup = MixerSetup.standard(for: profile)
+        _ = setup.update(from: reading, lastSent: setup.image(for: profile), profile: profile)
+        XCTAssertTrue(setup.isValid(for: profile))
     }
 }

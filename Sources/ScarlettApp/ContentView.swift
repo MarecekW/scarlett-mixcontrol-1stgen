@@ -407,7 +407,7 @@ struct RoutingView: View {
 
                 Panel(title: "USB capture (what your DAW sees)") {
                     VStack(spacing: 8) {
-                        let capturePairs = (state.usbInputCount + 1) / 2
+                        let capturePairs = (state.visibleUSBInputCount + 1) / 2
                         ForEach(0..<capturePairs, id: \.self) { pair in
                             stereoCaptureRow(
                                 "DAW input \(pair*2 + 1)+\(pair*2 + 2)",
@@ -648,8 +648,6 @@ struct DeviceView: View {
     }
 
     private var hardwareRows: [InfoGrid.Row] {
-        // Use the detected device's profile when one is connected, else
-        // fall back to the 8i6 (the primary target).
         let profile = state.profile
         return [
             .init(label: "Model",        value: profile.modelName),

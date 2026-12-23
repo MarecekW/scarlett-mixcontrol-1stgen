@@ -12,6 +12,7 @@ extension MixerState {
                 return disconnect(.unsupported(found.profile),
                                   "Detected \(found.profile.displayName), which this version can't control")
             }
+            _ = try found.getClockSource()   // there, and answering
             activate(found)
         } catch ScarlettError.noSoftwareMixer(let name, _) {
             disconnect(.noSoftwareMixer(name),
@@ -53,6 +54,9 @@ extension MixerState {
         serial = device.serialNumber()
         monoMixPairs = []
         hwMonitor = nil
+        pairAttens = [:]
+        outputMutes = [:]
+        masterMuted = false
         (peaks, peaksHeld, peaksMax, metersStale) = (.empty, .empty, .empty, false)
         visiblePairLabels = store.visibleOutputs(for: profile)
         menuBarPairLabels = store.menuBarOutputs(for: profile)
@@ -60,7 +64,8 @@ extension MixerState {
         if case .preset(let id) = loadedPreset?.source, !presets.contains(where: { $0.id == id }) {
             setLoadedPreset(nil)   // deleted while another model was connected
         }
-        updateUSBInputCount()
+        isInCoreAudio = AudioDevice.named(profile.modelName) != nil
+        updateVisibleUSBInputCount()
 
         readHardware()
         loadSetup(from: device)
@@ -78,6 +83,9 @@ extension MixerState {
     private func loadSetup(from device: ScarlettDevice) {
         setup = nil
         showFirstLaunchPrompt = false
+        if store.setupIsUnreadable(for: profile) {
+            logEvent(.error, "Setup", "The saved setup can't be read. A copy of it was kept in the preferences.")
+        }
         if let saved = store.setup(for: profile) {
             setup = saved.setup
             if !saved.unlinked.isEmpty {
@@ -89,6 +97,7 @@ extension MixerState {
         } else if let reading = device.readMixer() {
             setup = MixerSetup(reading: reading, profile: profile)
             sync?.adopt { _ in reading.image }
+            sendSetup()   // only what couldn't be taken as it was
         } else {
             showFirstLaunchPrompt = !store.setupQuestionAnswered(for: profile)
         }
@@ -121,18 +130,15 @@ extension MixerState {
                      + "This Scarlett doesn't report its mixer and routing.")
             return true
         }
-        let before = setup ?? MixerSetup(reading: reading, profile: profile)
-        var updated = before
-        updated.update(from: reading, lastSent: sent)
-        monoMixPairs = monoMixPairs.filter { pair in
-            before.channels.indices.allSatisfy { ch in
-                [pair * 2, pair * 2 + 1].allSatisfy {
-                    let control = DeviceControl.gain(channel: ch, bus: $0)
-                    return reading.image[control] == sent[control]
-                }
-            }
+        if var updated = setup {
+            let changed = updated.update(from: reading, lastSent: sent, profile: profile)
+            monoMixPairs.subtract(changed.map { $0 / 2 })
+            setup = updated
+        } else {
+            setup = MixerSetup(reading: reading, profile: profile)
+            showFirstLaunchPrompt = false
         }
-        setup = updated
+        sendSetup()   // only what couldn't be taken as it was
         scheduleSave()
         logEvent(.info, "Setup", "Reloaded from the interface")
         return true
@@ -175,20 +181,21 @@ extension MixerState {
     func watchAudioDevices() {
         AudioDevice.onDeviceListChange { [weak self] in
             guard let self else { return }
-            let isPresent = AudioDevice.named(self.profile.modelName) != nil
-            if self.isConnected, !isPresent {
+            let wasPresent = self.isInCoreAudio
+            self.isInCoreAudio = AudioDevice.named(self.profile.modelName) != nil
+            if self.isConnected, wasPresent, !self.isInCoreAudio {
                 self.disconnect(.disconnected("Removed from Core Audio"), "Device disappeared from macOS")
             } else if !self.isConnected {
                 self.attemptConnect()
             } else {
-                self.updateUSBInputCount()
+                self.updateVisibleUSBInputCount()
             }
         }
     }
 
-    func updateUSBInputCount() {
+    func updateVisibleUSBInputCount() {
         let available = AudioDevice.named(profile.modelName)?.inputChannelCount ?? profile.captureChannelCount
-        usbInputCount = min(available, profile.captureChannelCount)
+        visibleUSBInputCount = min(available, profile.captureChannelCount)
     }
 
     /// Whether the error means the device is gone rather than busy.

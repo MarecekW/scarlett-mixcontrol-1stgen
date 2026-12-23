@@ -99,4 +99,47 @@ final class SavedDataTests: XCTestCase {
         rig.defaults.set(Data("[{\"name\":\"Broken\"},".utf8) + data + Data("]".utf8), forKey: "scarlett.presets.v3")
         XCTAssertEqual(SetupStore(defaults: rig.defaults).presets(), [good])
     }
+
+    func testAnUnusableSetupNeverBringsTheOldOneBack() throws {
+        let rig = TestRig(.scarlett18i8, reads: .zeroLevelsAndRouting)
+        try addOldData(to: rig.defaults)
+        let key = "scarlett.setup.v3.\(DeviceProfile.scarlett18i8.productID)"
+        rig.defaults.set(Data("{}".utf8), forKey: key)
+        rig.relaunch()
+        XCTAssertNil(rig.state.setup)
+        XCTAssertTrue(rig.usb.writes.isEmpty)
+        rig.state.userLoadStandardSetup()
+        rig.state.finishSending()
+        XCTAssertEqual(rig.defaults.data(forKey: key + ".unreadable"), Data("{}".utf8))
+    }
+
+    func testAClearedLoadedPresetStaysCleared() throws {
+        let rig = TestRig(.scarlett18i8, reads: .zeroLevelsAndRouting)
+        let profile = DeviceProfile.scarlett18i8
+        struct Old: Encodable {
+            struct Content: Encodable {
+                var routes: [UInt16: UInt8] = [:], mixerSources = Array(repeating: SignalSource.off.rawValue, count: 18)
+                var mixerLevels = Array(repeating: Array(repeating: 0.0, count: 4), count: 18)
+                var mixerPans = Array(repeating: Array(repeating: 0.0, count: 4), count: 18)
+                var mixerMutes = Array(repeating: false, count: 18), mixerSolos = Array(repeating: false, count: 18)
+                var mixerNames = Array(repeating: "", count: 18), linkedLefts: [Int] = []
+            }
+            var source = LoadedPreset.Source.file("old.scmx"), baseline = Content()
+        }
+        rig.defaults.set(try JSONEncoder().encode(Old()), forKey: "scarlett.loadedPreset.v1.\(profile.productID)")
+        let store = SetupStore(defaults: rig.defaults)
+        XCTAssertEqual(store.loadedPreset(for: profile)?.source, .file("old.scmx"))
+        store.save(nil, for: profile)
+        XCTAssertNil(store.loadedPreset(for: profile))
+    }
+
+    func testAPresetWithoutAnOutputKeepsItsRouting() throws {
+        let rig = TestRig(.scarlett18i8, reads: .zeroLevelsAndRouting)
+        rig.connect()
+        rig.state.userLoadStandardSetup()
+        var setup = MixerSetup.standard(for: .scarlett18i8)
+        setup.outputs[0] = nil
+        try rig.state.userLoadPreset(.init(name: "Partial", setup: setup))
+        XCTAssertEqual(rig.state.setup?.outputs[0], .m1)
+    }
 }

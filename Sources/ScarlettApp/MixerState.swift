@@ -55,7 +55,8 @@ final class MixerState {
 
     // MARK: - Outputs
     /// Fader of each output pair, by the route number of its left side.
-    /// Dim and the 18i20's front panel Mute don't move it.
+    /// Dim and the 18i20's front panel Mute don't move it.  Missing: not
+    /// known, so Dim and the front panel leave it alone.
     var pairAttens: [UInt16: Double] = [:]
     var outputMutes: [UInt16: Bool] = [:]
     var masterMuted = false
@@ -80,7 +81,7 @@ final class MixerState {
     /// What the Mac records, by USB input (0-based).  Missing: not known.
     var usbInputs: [Int: MixBus] = [:]
     /// USB inputs macOS offers; the model's own number until it says.
-    var usbInputCount = 0
+    var visibleUSBInputCount = 0
     var clock: ClockSource = .internalClock
     var sampleRate: UInt32 = 48000
     var syncLocked = false
@@ -101,6 +102,9 @@ final class MixerState {
 
     /// Newest first.
     private(set) var deviceEvents: [DeviceEvent] = []
+
+    /// macOS lists this Scarlett as an audio device.
+    @ObservationIgnored var isInCoreAudio = false
 
     @ObservationIgnored let store: SetupStore
     /// Opens the model with this product ID, or another one if it isn't there.

@@ -193,6 +193,21 @@ final class DeviceSyncTests: XCTestCase {
         XCTAssertLessThan(position(.output(2))!, position(.gain(channel: 0, bus: 2), [0, 0])!)
     }
 
+    func testResendingSilencesAChannelChangedFromOutside() {
+        let sync = makeSync()
+        var setup = MixerSetup.standard(for: profile)
+        setup[0, 0].level = -40
+        sync.setAndResend(setup.image(for: profile))
+        sync.waitUntilSent()
+        usb.preset(.source(channel: 0), [0, 0])
+        usb.preset(.gain(channel: 0, bus: 0), gainBytes(db: 6))
+        usb.clearWrites()
+        sync.setAndResend(setup.image(for: profile))
+        sync.waitUntilSent()
+        XCTAssertLessThan(position(.gain(channel: 0, bus: 0), gainBytes(db: -128))!, position(.source(channel: 0))!)
+        assertHolds(setup.image(for: profile))
+    }
+
     func testAdoptingKeepsAChangeMadeMeanwhile() {
         let sync = makeSync()
         let level = DeviceControl.outputLevel(0), mute = DeviceControl.outputMute(0)
