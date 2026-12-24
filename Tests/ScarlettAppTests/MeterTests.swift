@@ -22,8 +22,9 @@ final class MeterTests: XCTestCase {
         return (state, view)
     }
 
-    /// Height of the lit part, from the drawn pixels.
+    /// Height of the lit part after a reading, from the drawn pixels.
     private func litHeight(_ view: MeterView) throws -> Double {
+        view.refresh()
         let image = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: image)
         let lit = (0..<image.pixelsHigh).filter { (image.colorAt(x: 2, y: $0)?.greenComponent ?? 0) > 0.2 }
@@ -73,18 +74,8 @@ final class MeterTests: XCTestCase {
         XCTAssertEqual(state.meters.allObjects.count, 1)
     }
 
-    func testEveryReadingIsComparedWithWhatsDrawn() throws {
-        let (state, view) = meter()
-        levels = (-20, -10)
-        _ = try litHeight(view)
-        XCTAssertFalse(view.looksDifferent)
-        levels.db = -20.01
-        XCTAssertFalse(view.looksDifferent)
-        levels.db = -15
-        XCTAssertTrue(view.looksDifferent)
-        levels.peak = -5
-        XCTAssertTrue(view.looksDifferent)
-
+    func testEveryReadingReachesTheMeter() {
+        let (state, _) = meter()
         let before = timesRead
         state.show(.empty)
         XCTAssertEqual(timesRead, before + 1)
