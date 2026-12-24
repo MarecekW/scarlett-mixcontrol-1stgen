@@ -49,8 +49,7 @@ final class ScarlettDeviceTests: XCTestCase {
         XCTAssertEqual([gainBytes(db: 9), attenuationBytes(db: 3)], [[0, 6], [0, 0]])
     }
 
-    func testDownloadPages() {
-        XCTAssertEqual(DeviceProfile.scarlett18i8.downloadPage.lastPathComponent, "scarlett-18i8-1st-gen")
+    func testNewestFirmware() {
         XCTAssertEqual(DeviceProfile.all.filter { $0.latestFirmware == 608 }.map(\.modelName).sorted(), ["Scarlett 18i6", "Scarlett 8i6"])
     }
 }

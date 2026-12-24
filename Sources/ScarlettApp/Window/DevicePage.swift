@@ -126,10 +126,10 @@ private struct FirmwareVersion: View {
         let version = state.isConnected ? state.firmware : nil
         Text(version.map(String.init) ?? (state.isConnected ? "Unknown" : "—")).textSelection(.enabled)
         if let version, version < state.profile.latestFirmware {
-            Link("\(String(state.profile.latestFirmware)) available", destination: state.profile.downloadPage)
-                .foregroundStyle(Palette.pin.color)
-                .help("Optional. It fixes changing the clock source on macOS 10.13 and later. Focusrite's MixControl installs it, "
-                      + "which may need an older Mac or a Windows PC. Don't use a virtual machine: the interface can get lost halfway.")
+            Text("\(String(state.profile.latestFirmware)) available \(Image(systemName: "info.circle"))")
+                .foregroundStyle(Palette.secondaryText.color)
+                .help("Optional. Your Scarlett works fine without it. It fixes problems with changing the clock source on "
+                      + "macOS 10.13 and later. Only Focusrite's old MixControl app can install it, and that needs an older Mac or a Windows PC.")
         }
     }
 }

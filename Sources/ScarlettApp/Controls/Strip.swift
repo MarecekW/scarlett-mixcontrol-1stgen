@@ -39,7 +39,7 @@ struct Strip<Source: View, Tags: View, Pan: View, Buttons: View, Level: View, Re
                 source.frame(height: 20).padding(.top, 6)
                 if !isCompact {
                     HStack(spacing: 2) { tags }.frame(maxWidth: .infinity).frame(height: 16).padding(.top, 4)
-                    VStack(spacing: 6) { pan }.frame(maxWidth: .infinity).frame(height: 40, alignment: .top).padding(.top, 4)
+                    HStack(spacing: 0) { pan }.frame(maxWidth: .infinity).frame(height: 40).padding(.top, 4)
                 }
                 HStack(spacing: 1) { buttons }.frame(maxWidth: .infinity).frame(height: 20)
                     .clipShape(RoundedRectangle(cornerRadius: 2)).padding(.top, 5)

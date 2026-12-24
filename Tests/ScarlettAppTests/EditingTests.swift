@@ -440,15 +440,4 @@ final class EditingTests: XCTestCase {
         state.setWidth(1, channel: 16, mix: 0)
         XCTAssertEqual(state.setup, before)
     }
-
-    func testWhichEndOfTheWidthADragTakes() {
-        func isLeftEnd(_ start: CGFloat, _ moved: CGFloat, _ position: Double) -> Bool {
-            Adjustable.isLeftEnd(start: start, moved: moved, middle: 30, position: position)
-        }
-        XCTAssertTrue(isLeftEnd(5, 3, 1) && isLeftEnd(5, -3, 1))
-        XCTAssertFalse(isLeftEnd(55, 3, 1) || isLeftEnd(55, -3, 1))
-        // Closed: whichever way it goes, it opens.
-        XCTAssertTrue(isLeftEnd(32, -3, 0))
-        XCTAssertFalse(isLeftEnd(28, 3, 0))
-    }
 }

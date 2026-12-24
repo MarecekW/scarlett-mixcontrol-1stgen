@@ -42,14 +42,14 @@ struct ChannelStripView: View {
             InputSwitches(state: state, label: name, inputs: sources.compactMap(\.analogInput))
         } pan: {
             if setup.isStereoMix(mix) {
-                SmallSlider.pan(Binding { state.setup?[channel, mix].pan ?? 0 } set: { new in
+                Knob.pan(Binding { state.setup?[channel, mix].pan ?? 0 } set: { new in
                     state.editSends(of: channel, mix: mix) { $0.pan = new }
-                }, label: "\(name) \(isLinked ? "balance" : "pan")", editing: state.setEditing)
+                }, isStereo: isLinked, name: name, editing: state.setEditing)
                 .contextMenu { menus.pan }
                 if isLinked {
-                    SmallSlider.width(Binding { state.setup?[channel, mix].width ?? 1 } set: { new in
+                    Knob.width(Binding { state.setup?[channel, mix].width ?? 1 } set: { new in
                         state.setWidth(new, channel: channel, mix: mix)
-                    }, label: "\(name) stereo width", editing: state.setEditing)
+                    }, name: name, editing: state.setEditing)
                     .contextMenu { menus.width }
                 }
             }

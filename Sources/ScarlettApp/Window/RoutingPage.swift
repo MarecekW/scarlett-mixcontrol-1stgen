@@ -37,10 +37,9 @@ struct RoutingPage: View {
         let inputs = 0..<state.visibleUSBInputCount
         return VStack(spacing: 7) {
             heading("DAW inputs", "What your DAW records on each input") {
-                if inputs.contains(where: { state.usbInputs[$0] != state.profile.defaultCaptureSources[$0] }) {
-                    Button("Reset") { state.resetUSBInputs() }.buttonStyle(BarButtonStyle())
-                        .help("Back to Focusrite's standard sources")
-                }
+                Button("Reset") { state.resetUSBInputs() }.buttonStyle(BarButtonStyle())
+                    .disabled(inputs.allSatisfy { state.usbInputs[$0] == state.profile.defaultCaptureSources[$0] })
+                    .help("Back to Focusrite's standard sources")
             }
             .frame(minHeight: 23)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 1)], spacing: 1) {
