@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The bar of a meter.  A plain view that draws itself with every reading:
-/// through SwiftUI, each one would lay out the whole window again.
+/// The bar of a meter: up at once, and down smoothly.  A plain view that
+/// draws itself: through SwiftUI, each frame would lay out the whole window.
 struct MeterBar: NSViewRepresentable {
     typealias Levels = (db: Double, peak: Double)
 
@@ -25,6 +25,14 @@ struct MeterBar: NSViewRepresentable {
 
 final class MeterView: NSView {
     var bar: MeterBar { didSet { needsDisplay = true } }
+    /// The falling level, and when it was there.
+    private var falling = (db: -Double.infinity, time: 0.0)
+    /// Seconds; tests have their own.
+    var clock: () -> Double = CACurrentMediaTime
+
+    /// dB a second, as for digital peak meters in IEC 60268-18.
+    private static let fallRate = 20 / 1.7
+
     /// What's drawn, in points.
     private var drawn: (level: CGFloat, peak: CGFloat) = (0, 0)
 
@@ -43,9 +51,15 @@ final class MeterView: NSView {
     /// Clicks and tooltips belong to what's around it.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// A new reading is there.
+    /// For every reading.
     func refresh() {
         if looksDifferent { needsDisplay = true }
+    }
+
+    /// Down at once, when there's nothing to measure any more.
+    func blank() {
+        falling.db = -.infinity
+        refresh()
     }
 
     var looksDifferent: Bool { lengths() != drawn }
@@ -56,12 +70,14 @@ final class MeterView: NSView {
 
     /// Of the bar and up to the peak, to half a point.
     private func lengths() -> (level: CGFloat, peak: CGFloat) {
-        let levels = bar.levels(), full = bar.axis == .vertical ? area.height : area.width
+        let levels = bar.levels(), now = clock()
+        falling = (max(levels.db, falling.db - Self.fallRate * (now - falling.time)), now)
+        let full = bar.axis == .vertical ? area.height : area.width
         func length(_ db: Double) -> CGFloat {
             // Below the scale is only an input's own noise, about −96 dB.
             db > LevelScale.lowest ? (bar.scale.position(of: db) * full * 2).rounded() / 2 : 0
         }
-        return (length(levels.db), length(levels.peak))
+        return (length(falling.db), length(levels.peak))
     }
 
     override func draw(_ dirtyRect: NSRect) {

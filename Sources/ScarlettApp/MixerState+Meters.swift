@@ -22,10 +22,11 @@ extension MixerState {
             guard (!NSApp.isHidden && app.isMainWindowOnScreen) || app.isPanelOnScreen else {
                 hasOldPeaks = true
                 // Blank, so opening a window doesn't flash an old level.
-                if peaks != .empty { peaks = .empty }
+                if peaks != .empty { blankMeters() }
                 try? await Task.sleep(for: .milliseconds(profile.hasHardwareMonitorControls ? 100 : 500))
                 continue
             }
+            let started = ContinuousClock.now
             // The interface holds each peak until it's read.
             if hasOldPeaks { _ = try? device.readPeaks() }
             hasOldPeaks = false
@@ -39,9 +40,8 @@ extension MixerState {
                 lastClockRead = now
                 readClock()
             }
-            // 12 Hz: each read is three USB transfers, and most of the app's
-            // idle CPU.
-            try? await Task.sleep(for: .milliseconds(83))
+            // 30 readings a second, so a drum shows when it's heard.
+            try? await Task.sleep(until: started + .milliseconds(33), tolerance: .milliseconds(1))
         }
     }
 
@@ -71,6 +71,12 @@ extension MixerState {
             if sourceLevel(ofOutput: output.wValue, in: reading) >= LevelText.clip { clippedOutputs.insert(output.wValue) }
         }
         peaks = reading
+        meters.allObjects.forEach { $0.refresh() }
+    }
+
+    func blankMeters() {
+        peaks = .empty
+        meters.allObjects.forEach { $0.blank() }
     }
 
     func outputPeak(_ output: UInt16) -> Double { outputPeaks[output] ?? -.infinity }

@@ -32,7 +32,7 @@ extension MixerState {
         sync?.stop()
         sync = nil
         device = nil
-        peaks = .empty
+        blankMeters()
         if let message { logEvent(severity, "Connection", message) }
         connection = state
     }
@@ -57,7 +57,8 @@ extension MixerState {
         pairAttens = [:]
         outputMutes = [:]
         masterMuted = false
-        (peaks, metersStale) = (.empty, false)
+        blankMeters()
+        metersStale = false
         clearMaxPeaks()
         shownChannels = store.shownChannels(for: profile)
         pinnedChannels = store.pinnedChannels(for: profile)

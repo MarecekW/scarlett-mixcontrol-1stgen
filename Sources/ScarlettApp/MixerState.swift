@@ -123,9 +123,7 @@ final class MixerState {
 
     // MARK: - Meters
     /// Changes many times a second, so only `meters` show it: SwiftUI isn't told.
-    @ObservationIgnored var peaks: PeakReading = .empty {
-        didSet { meters.allObjects.forEach { $0.refresh() } }
-    }
+    @ObservationIgnored var peaks: PeakReading = .empty
     @ObservationIgnored let meters = NSHashTable<MeterView>.weakObjects()
     /// The highest since the last clear.
     var peaksMax: PeakReading = .empty
