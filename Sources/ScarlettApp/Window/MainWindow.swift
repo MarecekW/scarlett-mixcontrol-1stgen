@@ -1,0 +1,224 @@
+import SwiftUI
+import ScarlettCore
+
+enum Page: String, CaseIterable, Identifiable {
+    case mixer = "Mixer", allMixes = "All mixes", routing = "Routing", device = "Device"
+    var id: Self { self }
+}
+
+@MainActor
+struct MainWindow: View {
+    let state: MixerState
+    @Bindable private var app = AppController.shared
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TitleBar(state: state, page: $app.page)
+            // Also keeps the pages off the title bar: a scroll view that
+            // touches it reaches under it, and takes the clicks there.
+            Rectangle().fill(Palette.line.color).frame(height: 1)
+            Group {
+                switch app.page {
+                case .device: DevicePage(state: state)   // its log is there to find out why nothing connects
+                case .mixer: whenReady { MixerPage(state: state, setup: $0) }
+                case .allMixes: whenReady { AllMixesPage(state: state, setup: $0) }
+                case .routing: whenReady { RoutingPage(state: state, setup: $0) }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Palette.window.color)
+        .ignoresSafeArea(edges: .top)
+        .foregroundStyle(Palette.text.color)
+        .preferredColorScheme(.dark)
+        .onAppear { app.openWindowAction = openWindow }
+    }
+
+    @ViewBuilder
+    private func whenReady(@ViewBuilder _ page: (MixerSetup) -> some View) -> some View {
+        if state.isConnected, let setup = state.setup {
+            page(setup)
+        } else {
+            ZStack {
+                if state.isConnected { MixerBackdrop(state: state) }
+                StatusMessage(state: state)
+            }
+        }
+    }
+}
+
+/// Behind the window's own buttons: status, pages, presets and settings.
+@MainActor
+private struct TitleBar: View {
+    let state: MixerState
+    @Binding var page: Page
+    @State private var showsPresets = false
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Color.clear.frame(width: 90)   // close, minimise, zoom
+            status
+            pages
+            Spacer(minLength: 10)
+            HStack(spacing: 10) {
+                if state.isConnected {
+                    // The mixer has its own, once there is one.
+                    if state.masterMuted, page != .mixer || state.setup == nil {
+                        MuteAllButton(state: state, title: "Outputs muted, click to unmute")
+                    }
+                    presets
+                }
+                IconButton(symbol: "gearshape", label: "Settings") { AppController.shared.showSettings(openSettings) }
+                    .updateDot()
+            }
+            .padding(.trailing, 12)
+        }
+        .frame(height: 40)
+        .background(Palette.bar.color)
+    }
+
+    private var status: some View {
+        let (color, detail) = statusText
+        return Button { page = .device } label: {
+            HStack(spacing: 6) {
+                Circle().fill(color.color).frame(width: 6, height: 6)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(state.modelTitle).font(.system(size: 12.5, weight: .semibold))
+                    Text(detail).font(.system(size: 10))
+                        .foregroundStyle((state.isConnected && !state.syncLocked ? color : Palette.secondaryText).color)
+                }
+                .lineLimit(1)
+            }
+            .frame(width: 136, height: 40, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Open Device")
+    }
+
+    private var statusText: (RGB, String) {
+        guard state.isConnected else { return (Palette.inactive, state.notConnectedText) }
+        guard state.syncLocked else { return (Palette.meterMid, "No clock lock") }
+        let clock = state.clock == .internalClock ? "internal" : state.clock.displayName
+        return (Palette.connected, "\(MixerState.title(ofSampleRate: state.sampleRate)), \(clock) clock")
+    }
+
+    private var pages: some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(Palette.line.color).frame(width: 1)
+            ForEach(Page.allCases) { item in
+                Button { page = item } label: {
+                    Text(item.rawValue)
+                        .font(.system(size: 11, weight: item == page ? .semibold : .regular))
+                        .foregroundStyle((item == page ? Palette.white : Palette.secondaryText).color)
+                        .padding(.horizontal, 13).frame(height: 40)
+                        .background { if item == page { Palette.window.color } }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(item == page ? .isSelected : [])
+                Rectangle().fill(Palette.line.color).frame(width: 1)
+            }
+        }
+        .frame(height: 40)
+    }
+
+    private var presets: some View {
+        Button { showsPresets = true } label: {
+            HStack(spacing: 6) {
+                Text((state.loadedPresetName ?? "No preset") + (state.loadedPresetModified ? " *" : ""))
+                    .fontWeight(.semibold).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            }
+            .frame(maxWidth: 190)
+            .fixedSize()
+        }
+        .buttonStyle(BarButtonStyle())
+        .help(state.loadedPresetModified ? "Presets. Changed since it was loaded." : "Presets")
+        .popover(isPresented: $showsPresets, arrowEdge: .bottom) {
+            PresetsMenu(state: state) { showsPresets = false }
+        }
+    }
+}
+
+/// The mixer to come, out of focus behind the question whether to set it up.
+@MainActor
+private struct MixerBackdrop: View {
+    let state: MixerState
+
+    var body: some View {
+        let setup = MixerSetup.standard(for: state.profile)
+        // Laid over a colour, so that it doesn't make the window wider.
+        Palette.window.color.overlay(alignment: .topLeading) {
+            HStack(spacing: 1) {
+                ForEach(setup.strips, id: \.self) {
+                    ChannelStripView(state: state, setup: setup, channel: $0, mix: 0, visible: [])
+                }
+            }
+            .padding(8)
+            .blur(radius: 7)
+            .opacity(0.45)
+        }
+        .clipped()
+        .disabled(true)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// In place of a page that has nothing to show.
+@MainActor
+private struct StatusMessage: View {
+    let state: MixerState
+
+    var body: some View {
+        let (title, text) = message
+        VStack(spacing: 12) {
+            AppLogo(size: 72).padding(.bottom, 6)
+            Text(title).font(.system(size: 17, weight: .semibold))
+            Text(text).font(.system(size: 13)).foregroundStyle(Palette.secondaryText.color)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                if state.isConnected {
+                    Button("Set up now") { state.userCompleteFirstLaunch(applyDefaults: true) }
+                        .buttonStyle(BarButtonStyle(kind: .accent))
+                    if state.showFirstLaunchPrompt {
+                        Button("Leave as it is") { state.userCompleteFirstLaunch(applyDefaults: false) }
+                            .buttonStyle(BarButtonStyle())
+                    }
+                } else if !state.connection.isTerminalForThisDevice {
+                    Button("Retry") { state.attemptConnect() }.buttonStyle(BarButtonStyle())
+                }
+            }
+        }
+        .frame(maxWidth: 400)
+        .padding(28)
+        .background(Palette.groupHeading.color, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.button.color) }
+        .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
+    }
+
+    private var message: (String, String) {
+        let models = "8i6, 6i6, 18i6, 18i8 or 18i20"
+        switch state.connection {
+        case .connected where state.showFirstLaunchPrompt:
+            return ("Set up your \(state.profile.modelName)?",
+                    "The app can't read this Scarlett's current mix. Start from the standard setup, or leave it as it is.")
+        case .connected:
+            return ("Nothing is set up yet",
+                    "Start from the standard setup to use the mixer.")
+        case .waiting:
+            return ("Waiting for a Scarlett", "Connect a 1st-generation Scarlett \(models).")
+        case .disconnected(let reason):
+            return ("The Scarlett isn't connected", "\(reason).")
+        case .unsupported(let profile):
+            return ("\(profile.displayName) isn't supported yet",
+                    "This version controls the 1st-generation \(models).")
+        case .noSoftwareMixer(let name):
+            return ("The \(name) has no software mixer",
+                    "Use its Direct Monitor switch and knobs.")
+        }
+    }
+}

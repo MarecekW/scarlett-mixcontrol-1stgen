@@ -54,19 +54,29 @@ struct ScarlettApp: App {
 
     var body: some Scene {
         Window("Scarlett MixControl", id: AppController.mainWindowID) {
-            ContentView(state: state)
+            MainWindow(state: state)
                 .background(WindowAccessor { AppController.shared.attachMainWindow($0) })
-                .frame(
-                    minWidth: 1100,
-                    idealWidth: 1340,
-                    maxWidth: .infinity,
-                    minHeight: 580,
-                    idealHeight: 720,
-                    maxHeight: .infinity
-                )
+                .frame(minWidth: 900, minHeight: 420)
         }
-        .windowResizability(.contentSize)
+        // Without this SwiftUI draws a title bar over the page's own.
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1180, height: 540)
+        .windowResizability(.contentMinSize)
         .commands {
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") { undo(Selector(("undo:")), state.undo) }.keyboardShortcut("z")
+                Button("Redo") { undo(Selector(("redo:")), state.redo) }.keyboardShortcut("z", modifiers: [.command, .shift])
+            }
+            CommandGroup(before: .windowSize) {
+                ForEach(Array(Page.allCases.enumerated()), id: \.element) { index, page in
+                    Button(page.rawValue) {
+                        AppController.shared.page = page
+                        AppController.shared.showMainWindow()
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                }
+                Divider()
+            }
             // Replace the default File-menu commands so we can plug in
             // snapshot Save/Open.  Removed-by-default items (New Window,
             // Print, etc.) stay removed; we just add ours.
@@ -85,7 +95,7 @@ struct ScarlettApp: App {
 
         // Cmd+, — also opened from the menu bar panel's gear menu.
         Settings {
-            SettingsView()
+            SettingsView(state: state)
         }
 
         // Can be hidden in Settings, but never together with the Dock
@@ -108,10 +118,20 @@ struct ScarlettApp: App {
     }
 }
 
-// Also used by the Presets page — with the Dock icon hidden there's no
-// File menu.
+/// The mixer's undo, unless text is being typed: then it's the text's.
+@MainActor
+private func undo(_ textAction: Selector, _ mixerAction: () -> Void) {
+    if NSApp.keyWindow?.firstResponder is NSText {
+        NSApp.sendAction(textAction, to: nil, from: nil)
+    } else {
+        mixerAction()
+    }
+}
+
+// Also in the presets menu: with the Dock icon hidden there's no File menu.
 @MainActor
 func exportSnapshot(state: MixerState) {
+    NSApp.keyWindow?.makeFirstResponder(nil)   // a name still being typed belongs to this setup
     let panel = NSSavePanel()
     // No `allowedContentTypes`: NSSavePanel would otherwise auto-append
     // the canonical extension of the chosen UTType (e.g. ".json"), which
@@ -132,6 +152,7 @@ func exportSnapshot(state: MixerState) {
 
 @MainActor
 func importSnapshot(state: MixerState) {
+    NSApp.keyWindow?.makeFirstResponder(nil)   // a name still being typed belongs to this setup
     let panel = NSOpenPanel()
     // No content-type filter — the user might have a `.scmx`, an older
     // `.8i6`, or a `.json` file (all valid; contents are checked at decode time).

@@ -176,7 +176,7 @@ func main() throws {
     let cmd = raw[1]
     let args = Array(raw.dropFirst(2))
 
-    let dev = try ScarlettDevice()
+    let dev = try ScarlettDevice(writesAllowed: true)
 
     switch cmd {
     case "state":
@@ -246,7 +246,7 @@ func main() throws {
         print("\(dev.profile.displayName)")
         func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined(separator: " ") }
         print("capture channel -> bytes (wValue = channel, wIndex 0x3400)")
-        for channel in 0..<(dev.profile.captureChannelCount + dev.profile.loopbackChannelCount) {
+        for channel in 0..<dev.profile.usbInputCount {
             let reply = try? dev.controlIn(cmd: 0x01, value: UInt16(channel), index: 0x3400, length: 2)
             print(String(format: "  capture %2d: %@", channel + 1, reply.map(hex) ?? "(no reply)"))
         }
@@ -398,10 +398,8 @@ func main() throws {
 
     case "monitor-hw":
         func readAndPrint() throws {
-            let raw = try dev.controlIn(cmd: 0x03, value: 0x0004, index: 0x3c00, length: 4)
-            let hex = raw.map { String(format: "%02x", $0) }.joined(separator: " ")
             let s = try dev.getHardwareMonitorControls()
-            print("raw: [\(hex)]   knob: \(String(format: "%5.1f", s.potAttenuationDb)) dB   dim: \(s.dim ? "ON " : "off")   mute: \(s.mute ? "ON " : "off")")
+            print("knob: \(String(format: "%5.1f", s.potAttenuationDb)) dB   dim: \(s.dim ? "ON " : "off")   mute: \(s.mute ? "ON " : "off")")
         }
         if args.contains("--watch") {
             print("Polling hardware monitor section every 200ms — Ctrl-C to stop.")

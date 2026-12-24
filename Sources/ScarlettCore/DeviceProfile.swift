@@ -56,14 +56,14 @@ public struct DeviceProfile: Sendable, Equatable {
     public let physicalOutputs: [PhysicalOutput]
 
     // ---- USB capture (DAW input) destinations -------------------------
-    /// Number of USB capture channels (the destinations of `setCaptureRoute`).
-    /// 8i6 has 6 + 2 loopback; 18i6/18i8 have 14 + 2 loopback.
+    /// Number of USB capture channels.
+    /// The 8i6 has 6 + 2 loopback.
     public let captureChannelCount: Int
     public let loopbackChannelCount: Int
-    /// Profile-specific reset order for USB capture destinations.  This is
-    /// intentionally data rather than "first N physical inputs": the 18i8's
-    /// established 14-channel layout keeps all eight ADAT inputs.
+    /// Focusrite's default sources, in order.
     public let defaultCaptureSources: [MixBus]
+    /// Every USB input that can be routed, loopback included.
+    public var usbInputCount: Int { captureChannelCount + loopbackChannelCount }
 
     // ---- Hardware switches --------------------------------------------
     /// Channels (1-indexed in the UI) that have a Line/Inst impedance
@@ -96,10 +96,17 @@ public struct DeviceProfile: Sendable, Equatable {
         wValue < controlledOutputCount
     }
 
+    public var clockSources: [ClockSource] {
+        sources.contains { $0.displayName.hasPrefix("ADAT") } ? [.internalClock, .spdif, .adat] : [.internalClock, .spdif]
+    }
+
     /// True when the device has a hardware monitor section the app should
     /// mirror (front-panel volume knob + DIM/MUTE buttons, readable via
     /// `getHardwareMonitorControls`).  Only the 18i20 in the 1st-gen family.
     public var hasHardwareMonitorControls: Bool { productID == 0x800c }
+
+    /// In MixControl 1.10.6, Focusrite's last version.
+    public var latestFirmware: Int { [.scarlett8i6, .scarlett18i6].contains(self) ? 608 : 1100 }
 }
 
 public struct SourceDescriptor: Sendable, Hashable, Identifiable {
@@ -162,11 +169,6 @@ extension DeviceProfile {
     public static let mixerlessModels: [(productID: UInt16, modelName: String)] = [
         (0x8200, "Scarlett 2i4"),   // confirmed on hardware (ioreg idProduct 33280)
     ]
-
-    /// Model name for a recognised mixer-less 1st-gen Scarlett PID.
-    public static func mixerlessModelName(forProductID pid: UInt16) -> String? {
-        mixerlessModels.first(where: { $0.productID == pid })?.modelName
-    }
 
     /// Look up a profile by PID.  Returns nil for unknown devices.
     public static func forProductID(_ pid: UInt16) -> DeviceProfile? {
@@ -348,10 +350,10 @@ extension DeviceProfile {
             .init(wValue: 6, displayName: "S/PDIF L",    pairLabel: "S/PDIF",   isLeft: true),
             .init(wValue: 7, displayName: "S/PDIF R",    pairLabel: "S/PDIF",   isLeft: false),
         ],
-        captureChannelCount: 14,
-        loopbackChannelCount: 2,
+        captureChannelCount: 18,
+        loopbackChannelCount: 0,
         defaultCaptureSources: [
-            .analog1, .analog2, .analog3, .analog4,
+            .analog1, .analog2, .analog3, .analog4, .analog5, .analog6, .analog7, .analog8,
             .spdif1, .spdif2,
             .adat1, .adat2, .adat3, .adat4, .adat5, .adat6, .adat7, .adat8,
         ],
@@ -378,7 +380,7 @@ extension DeviceProfile {
         productID: 0x8012,
         internalName: "Saffire6i6",
         modelName: "Scarlett 6i6",
-        isExperimental: true,
+        isExperimental: false,
         matrixInputCount: 18,
         mixBusCount: 8,
         sources: [
@@ -556,6 +558,11 @@ extension DeviceProfile {
         sources.filter { $0.category != .mixOutput }
     }
 
+    /// The same without Off.
+    public var mixerInputs: [SignalSource] {
+        matrixChannelSources.map { signalSource(fromWireByte: $0.byte) }.filter { $0 != .off }
+    }
+
     /// All Mix M1..Mn entries in source order.  Used to populate router pickers.
     public var mixBusSources: [SourceDescriptor] {
         sources.filter { $0.category == .mixOutput }
@@ -577,13 +584,6 @@ extension DeviceProfile {
             .reduce(into: [SourceDescriptor]()) { acc, s in
                 if !acc.contains(where: { $0.byte == s.byte }) { acc.append(s) }
             }
-    }
-
-    /// Router pickers always include Off + every routable source + mix buses.
-    public var routerPickerSources: [SourceDescriptor] {
-        let off = sources.first(where: { $0.category == .off })
-            ?? SourceDescriptor(byte: 0xff, displayName: "Off", category: .off)
-        return [off] + sources.filter { $0.category != .off }
     }
 
     /// Index into `PeakReading.inputs` for a hardware input source byte,
@@ -666,24 +666,34 @@ extension DeviceProfile {
         return sources.first(where: { $0.displayName == bus.displayName })?.byte
     }
 
-    /// Decide whether USB capture routing read from the device (wIndex
-    /// 0x3400) can be shown.  `replies` holds the first reply byte per
-    /// capture channel, nil where the read failed.  Returns nil, meaning
-    /// "use the saved routes", unless every channel answered with Off or a
-    /// source this model lists, and not every channel answered 0x00: the
-    /// 8i6 answers 00 00 to every routing read, which decodes to DAW 1.
-    public func trustedCaptureRoutes(replies: [UInt8?]) -> [Int: MixBus]? {
-        guard replies.count == captureChannelCount + loopbackChannelCount,
-              !replies.allSatisfy({ $0 == 0x00 }) else { return nil }
-        var routes: [Int: MixBus] = [:]
-        for (channel, reply) in replies.enumerated() {
+    /// Sources read back from the router (one reply byte each, nil where the
+    /// read failed), or nil when they can't be trusted: a read failed, a byte
+    /// isn't a source of this model, or every reply is 0x00.  The 8i6 and
+    /// 18i8 answer 00 00 to every routing read, which would mean DAW 1.
+    public func trustedRouting(replies: [UInt8?]) -> [MixBus]? {
+        guard !replies.allSatisfy({ $0 == 0x00 }) else { return nil }
+        var routing: [MixBus] = []
+        for reply in replies {
             guard let byte = reply else { return nil }
-            if byte == 0xff { routes[channel] = .off; continue }
-            guard let desc = sources.first(where: { $0.byte == byte }),
-                  let bus = MixBus.fromDisplayName(desc.displayName) else { return nil }
-            routes[channel] = bus
+            // The original MixControl writes Off as 0x2e on the 18i20.
+            if byte == 0xff || (byte == 0x2e && productID == 0x800c) {
+                routing.append(.off)
+            } else if let source = sources.first(where: { $0.byte == byte }),
+                      let bus = MixBus.fromDisplayName(source.displayName) {
+                routing.append(bus)
+            } else {
+                return nil
+            }
         }
-        return routes
+        return routing
+    }
+
+    /// Whether the mix levels a unit reported are real.  The 8i6 and 18i8
+    /// answer 00 00 (0 dB) to every read.  A factory-fresh 18i20 really has
+    /// 0 dB everywhere; its routing replies tell the two apart.
+    public func trustsLevels(replies: [[UInt8]?], routingIsTrusted: Bool) -> Bool {
+        guard !replies.contains(where: { $0 == nil }) else { return false }
+        return replies.contains { $0 != [0, 0] } || (productID == 0x800c && routingIsTrusted)
     }
 
     /// Decode a device wire byte into the canonical `MixBus` the UI uses.

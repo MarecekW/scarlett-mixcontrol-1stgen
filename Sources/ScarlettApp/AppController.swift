@@ -10,7 +10,20 @@ import AppKit
 final class AppController {
     static let shared = AppController()
 
-    static let mainWindowID = "main"
+    /// Not "main" as before v0.3.0: macOS keeps a window's size by this, and
+    /// the old one was much taller.
+    static let mainWindowID = "mixer"
+
+    /// The page in the main window.
+    var page = Page.mixer
+
+    func open(mix: Int, of state: MixerState) {
+        state.selectedMix = mix
+        page = .mixer
+    }
+
+    /// The section in the Settings window.
+    var settingsSection = SettingsSection.general
 
     private static let showInDockKey   = "scarlett.app.showInDock.v1"
     private static let showInMenuBarKey = "scarlett.app.showInMenuBar.v1"
@@ -96,15 +109,7 @@ final class AppController {
     func attachMainWindow(_ win: NSWindow) {
         mainWindow = win
 
-        // Let the window content extend behind the title bar so the
-        // sidebar's background can run continuously from the very top of
-        // the window down — otherwise there's a strip of plain title-bar
-        // chrome between the sidebar and the rest of the window.  Applied
-        // per window: SwiftUI builds a fresh one each time it's reopened.
-        win.titlebarAppearsTransparent = true
-        // The sidebar header already shows the name; a visible title
-        // would force the sidebar wide enough to sit behind it.
-        win.titleVisibility = .hidden
+        win.styleAsMainWindow()
         win.styleMask.insert(.fullSizeContentView)
         // No window restoration: a window closed at quit would otherwise
         // stay closed at the next launch, regardless of `finishLaunching`.
@@ -126,6 +131,7 @@ final class AppController {
 
     /// Bring the mixer window to the front, reopening it if it was closed.
     func showMainWindow() {
+        closePanel()
         closeWindowOnAttach = false
         if let win = mainWindow, win.isVisible || win.isMiniaturized {
             if win.isMiniaturized { win.deminiaturize(nil) }
@@ -144,6 +150,23 @@ final class AppController {
         panelWindow = win
     }
 
+    func isPanel(_ window: Any?) -> Bool { panelWindow != nil && window as? NSWindow === panelWindow }
+
+    /// macOS closes the panel for a click elsewhere, but not when the app
+    /// opens a window of its own.  Through its icon, which otherwise takes
+    /// the next click for the one that closes it.
+    func closePanel() {
+        guard let panelWindow, panelWindow.isVisible else { return }
+        func button(in view: NSView?) -> NSStatusBarButton? {
+            view as? NSStatusBarButton ?? view?.subviews.lazy.compactMap(button(in:)).first
+        }
+        if let icon = NSApp.windows.lazy.compactMap({ button(in: $0.contentView) }).first(where: { $0.state == .on }) {
+            icon.performClick(nil)
+        } else {
+            panelWindow.orderOut(nil)
+        }
+    }
+
     /// The menu bar panel is open — its meters are worth polling.
     var isPanelOnScreen: Bool {
         panelWindow?.isVisible ?? false
@@ -160,6 +183,8 @@ final class AppController {
     /// to the panel closing — so activate, then front the window, on the
     /// next turn of the run loop.
     func showSettings(_ openSettings: OpenSettingsAction) {
+        if UpdateChecker.shared.availableUpdate != nil { settingsSection = .updates }   // what the dot is about
+        closePanel()
         openSettings()
         Task { @MainActor in
             NSApp.activate(ignoringOtherApps: true)
@@ -213,5 +238,17 @@ struct WindowAccessor: NSViewRepresentable {
             super.viewDidMoveToWindow()
             if let window { onAttach(window) }
         }
+    }
+}
+
+extension NSWindow {
+    /// The page's own bar lies behind the title bar.  An empty compact
+    /// toolbar makes that 40 pt high, with the window's buttons centred.
+    /// Needed per window: SwiftUI builds a new one each time it's reopened.
+    func styleAsMainWindow() {
+        titlebarAppearsTransparent = true
+        titleVisibility = .hidden
+        if toolbar == nil { toolbar = NSToolbar(identifier: "main") }
+        toolbarStyle = .unifiedCompact
     }
 }

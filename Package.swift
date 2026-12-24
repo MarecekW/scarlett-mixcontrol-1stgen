@@ -28,10 +28,21 @@ let package = Package(
             // here.  That embeds Bundle.module in the binary, which fatalErrors
             // when the CI-built .app ships without the SPM resource bundle.
         ),
+        // A stand-in for the hardware, shared by both test targets.
+        .target(
+            name: "ScarlettTestSupport",
+            dependencies: ["ScarlettCore"],
+            path: "Tests/ScarlettTestSupport"
+        ),
         .testTarget(
             name: "ScarlettCoreTests",
-            dependencies: ["ScarlettCore"],
+            dependencies: ["ScarlettCore", "ScarlettTestSupport"],
             path: "Tests/ScarlettCoreTests"
+        ),
+        .testTarget(
+            name: "ScarlettAppTests",
+            dependencies: ["ScarlettApp", "ScarlettTestSupport"],
+            path: "Tests/ScarlettAppTests"
         ),
     ]
 )

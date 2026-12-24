@@ -104,15 +104,6 @@ public enum SignalSource: UInt8, CaseIterable, Identifiable, Hashable, Sendable 
     public static func fromDisplayName(_ name: String) -> SignalSource? {
         allCases.first { $0.displayName == name }
     }
-
-    /// Useful sources on a real 8i6 — drops the DAW 7-12 slots that aren't
-    /// wired to USB output streams (selecting one produces silence).
-    public static let availableOn8i6: [SignalSource] = [
-        .off,
-        .daw1, .daw2, .daw3, .daw4, .daw5, .daw6,
-        .analog1, .analog2, .analog3, .analog4,
-        .spdif1, .spdif2,
-    ]
 }
 
 /// Sources for the router — superset of SignalSource plus the 6 matrix-mixer outputs.
@@ -216,18 +207,6 @@ public enum MixBus: UInt8, CaseIterable, Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Useful sources on a 1st-gen Scarlett 8i6.
-    public static let availableOn8i6: [MixBus] = [
-        .off,
-        .daw1, .daw2, .daw3, .daw4, .daw5, .daw6,
-        .analog1, .analog2, .analog3, .analog4,
-        .spdif1, .spdif2,
-        .m1, .m2, .m3, .m4, .m5, .m6,
-    ]
-
-    /// Just the 6 matrix-output buses (M1..M6), in order.
-    public static let matrixOutputs: [MixBus] = [.m1, .m2, .m3, .m4, .m5, .m6]
-
     /// Index into the matrix (0..n-1) for mix-bus outputs. nil for non-matrix cases.
     public var matrixIndex: Int? {
         switch self {
@@ -235,19 +214,6 @@ public enum MixBus: UInt8, CaseIterable, Identifiable, Hashable, Sendable {
         case .m5: return 4; case .m6: return 5; case .m7: return 6; case .m8: return 7
         default:  return nil
         }
-    }
-
-    /// Which stereo pair this mix bus belongs to: 0 = M1+M2, 1 = M3+M4,
-    /// 2 = M5+M6. nil for non-matrix buses.
-    public var stereoPairIndex: Int? {
-        guard let idx = matrixIndex else { return nil }
-        return idx / 2
-    }
-
-    /// True for the left side of a stereo pair (M1, M3, M5).
-    public var isLeftOfPair: Bool {
-        guard let idx = matrixIndex else { return false }
-        return idx % 2 == 0
     }
 }
 
@@ -281,28 +247,25 @@ public enum SignalOut: UInt16 {
 
 // MARK: - Gain encoding (matches x42 byte-for-byte)
 
-/// Bus attenuation: -∞ .. 0 dB → 2 bytes LE.
-/// Clamps at -128 dB and 0 dB.
-public func attenuationBytes(db: Double) -> [UInt8] {
-    if db <= -128 { return [0x00, 0x80] }
-    if db >= 0    { return [0x00, 0x00] }
-    let raw = Int(floor(65536.5 + 256.0 * db))
-    return [UInt8(raw & 0xff), UInt8((raw >> 8) & 0xff)]
+/// Output level, up to 0 dB.
+public func attenuationBytes(db: Double) -> [UInt8] { levelBytes(db: min(db, 0)) }
+
+/// Matrix gain, up to +6 dB.  Linux and x42 send whole dB, but the 18i8 plays
+/// fractions as well (measured).
+public func gainBytes(db: Double) -> [UInt8] { levelBytes(db: min(db, MixGain.maxDb)) }
+
+/// 1/256 dB, as a signed 16-bit number, low byte first; -128 dB is off.
+private func levelBytes(db: Double) -> [UInt8] {
+    let raw = Int16(max(floor(db * 256 + 0.5), -32768))
+    return [UInt8(truncatingIfNeeded: raw), UInt8(truncatingIfNeeded: raw >> 8)]
 }
 
-/// Mixer-matrix per-cell gain: -128 .. +6 dB → 2 bytes LE.
-public func gainBytes(db: Double) -> [UInt8] {
-    var v = Int(floor(db + 0.5))
-    if v <= -128 { return [0x00, 0x80] }
-    if v > 6     { return [0x00, 0x06] }
-    if v >= 0    { return [0x00, UInt8(v)] }
-    // negative: two's-complement-ish in the high byte
-    v = 0x100 + v
-    return [0x00, UInt8(v)]
-}
+public func muteBytes(_ muted: Bool) -> [UInt8] { [muted ? 1 : 0, 0] }
 
-let muteBytes:   [UInt8] = [0x01, 0x00]
-let unmuteBytes: [UInt8] = [0x00, 0x00]
+/// Inverse of `attenuationBytes` and `gainBytes`.
+public func levelDb(_ bytes: [UInt8]) -> Double {
+    Double(Int16(bitPattern: UInt16(bytes[0]) | UInt16(bytes[1]) << 8)) / 256
+}
 
 // MARK: - Hardware monitor section
 
@@ -322,7 +285,7 @@ public struct HardwareMonitorState: Equatable, Sendable {
 
 // MARK: - Peak readings
 
-public struct PeakReading {
+public struct PeakReading: Equatable {
     public var inputs: [Double]   // 18 meter slots; how many are meaningful depends on the device
     public var daw: [Double]      // 6 values
     public var mixer: [Double]    // 8 values
@@ -424,7 +387,7 @@ extension ScarlettDevice {
             cmd: 0x01,
             value: 0x0100 + bus.rawValue,
             index: 0x0a00,
-            data: muted ? muteBytes : unmuteBytes
+            data: muteBytes(muted)
         )
     }
 
@@ -455,12 +418,7 @@ extension ScarlettDevice {
         guard profile.physicalOutputs.contains(where: { $0.wValue == outputWValue }) else {
             throw ScarlettError.invalidArgument("output \(outputWValue) is not supported by \(profile.displayName)")
         }
-        try controlOut(
-            cmd: 0x01,
-            value: 0x0200 + outputWValue + 1,
-            index: 0x0a00,
-            data: attenuationBytes(db: db)
-        )
+        try write(.outputLevel(outputWValue), attenuationBytes(db: db))
     }
 
     /// Mute/unmute one physical output's gain stage, addressed by route `wValue`.
@@ -468,22 +426,15 @@ extension ScarlettDevice {
         guard profile.physicalOutputs.contains(where: { $0.wValue == outputWValue }) else {
             throw ScarlettError.invalidArgument("output \(outputWValue) is not supported by \(profile.displayName)")
         }
-        try controlOut(
-            cmd: 0x01,
-            value: 0x0100 + outputWValue + 1,
-            index: 0x0a00,
-            data: muted ? muteBytes : unmuteBytes
-        )
+        try write(.outputMute(outputWValue), muteBytes(muted))
     }
 
     public func getOutputAttenuation(outputWValue: UInt16) throws -> Double {
-        let r = try controlIn(cmd: 0x01, value: 0x0200 + outputWValue + 1, index: 0x0a00, length: 2)
-        let raw = UInt16(r[0]) | (UInt16(r[1]) << 8)
-        return Double(Int16(bitPattern: raw)) / 256.0
+        try levelDb(read(.outputLevel(outputWValue)))
     }
 
     public func getOutputMute(outputWValue: UInt16) throws -> Bool {
-        let r = try controlIn(cmd: 0x01, value: 0x0100 + outputWValue + 1, index: 0x0a00, length: 2)
+        let r = try read(.outputMute(outputWValue))
         return r[0] != 0
     }
 
@@ -512,19 +463,14 @@ extension ScarlettDevice {
     // ---- Matrix mixer -----------------------------------------------------
 
     /// Connect a signal source to a matrix-mixer input channel (0..17).
-    /// Per x42: if a source is already wired to another channel, the device
-    /// won't double-assign it — disconnect first with `.off` if needed.
+    /// The interface accepts a source on two channels and plays it twice, so
+    /// disconnect the other one first.
     public func setMixerSource(channel: Int, source: SignalSource) throws {
         guard (0...17).contains(channel) else { throw ScarlettError.invalidArgument("mixer channel must be 0..17") }
         guard let byte = profile.supportedWireByte(for: source) else {
             throw ScarlettError.invalidArgument("\(source.displayName) is not supported by \(profile.displayName)")
         }
-        try controlOut(
-            cmd: 0x01,
-            value: 0x0600 + UInt16(channel),
-            index: 0x3200,
-            data: [byte, 0x00]
-        )
+        try write(.source(channel: channel), [byte, 0x00])
     }
 
     /// Set matrix-mixer per-cell gain (channel × bus). -128 .. +6 dB.
@@ -534,13 +480,7 @@ extension ScarlettDevice {
         guard let idx = bus.matrixIndex, idx < profile.mixBusCount else {
             throw ScarlettError.invalidArgument("\(bus.displayName) is not supported by \(profile.displayName)")
         }
-        let mtx = UInt16(channel << 3) + UInt16(idx & 0x07)
-        try controlOut(
-            cmd: 0x01,
-            value: 0x0100 + mtx,
-            index: 0x3c00,
-            data: gainBytes(db: db)
-        )
+        try write(.gain(channel: channel, bus: idx), gainBytes(db: db))
     }
 
     // ---- Router -----------------------------------------------------------
@@ -553,45 +493,12 @@ extension ScarlettDevice {
         guard let byte = profile.supportedWireByte(for: source) else {
             throw ScarlettError.invalidArgument("\(source.displayName) is not supported by \(profile.displayName)")
         }
-        try controlOut(
-            cmd: 0x01,
-            value: wValue,
-            index: 0x3300,
-            data: [byte, 0x00]
-        )
+        try write(.output(wValue), [byte, 0x00])
     }
 
     /// Connect a source to one of the 6 physical output routes on the 8i6.
     public func setRouteSource(_ route: Route, from source: MixBus) throws {
         try setRouteSource(wValue: route.rawValue, from: source)
-    }
-
-    /// Connect a source to one of the USB capture channels — i.e. what the
-    /// DAW sees when it reads input N from the device.  The 8i6 exposes 6
-    /// capture channels indexed 0..5; channels 6..7 are addressable for
-    /// loopback purposes on devices that support it (the 8i6 doesn't
-    /// surface them as DAW inputs but the protocol accepts the writes).
-    ///
-    /// `wIndex=0x3400` — the same byte x42's `scarlettmixer.py` labels
-    /// "?? clear assignments, disconnect matrix I/O ??" in `factory_reset`.
-    /// Disassembling MixControl's `routeChannel` showed this is actually
-    /// the third routing dimension (alongside `0x3200` matrix-source and
-    /// `0x3300` physical-output routes): it sets what gets sent back to
-    /// the host as a DAW input.
-    public func setCaptureRoute(channel: Int, from source: MixBus) throws {
-        let maxCh = profile.captureChannelCount + profile.loopbackChannelCount - 1
-        guard (0...maxCh).contains(channel) else {
-            throw ScarlettError.invalidArgument("capture channel must be 0..\(maxCh)")
-        }
-        guard let byte = profile.supportedWireByte(for: source) else {
-            throw ScarlettError.invalidArgument("\(source.displayName) is not supported by \(profile.displayName)")
-        }
-        try controlOut(
-            cmd: 0x01,
-            value: UInt16(channel),
-            index: 0x3400,
-            data: [byte, 0x00]
-        )
     }
 
     // ---- Reads (GET_CUR) --------------------------------------------------
@@ -607,15 +514,15 @@ extension ScarlettDevice {
     }
 
     public func getRouteSource(wValue: UInt16) throws -> MixBus {
-        let r = try controlIn(cmd: 0x01, value: wValue, index: 0x3300, length: 2)
+        let r = try read(.output(wValue))
         return profile.mixBus(fromWireByte: r[0])
     }
 
     /// Raw wire byte of what feeds USB capture channel `channel` (0-based), as
     /// the device reports it.  Decide whether to trust it with
-    /// `DeviceProfile.trustedCaptureRoutes(replies:)`.
+    /// `DeviceProfile.trustedRouting(replies:)`.
     public func getCaptureRouteByte(channel: Int) throws -> UInt8 {
-        let r = try controlIn(cmd: 0x01, value: UInt16(channel), index: 0x3400, length: 2)
+        let r = try read(.usbInput(channel))
         return r[0]
     }
 
@@ -625,11 +532,7 @@ extension ScarlettDevice {
     }
 
     public func getAttenuation(_ bus: SignalOut) throws -> Double {
-        let r = try controlIn(cmd: 0x01, value: 0x0200 + bus.rawValue, index: 0x0a00, length: 2)
-        let raw = UInt16(r[0]) | (UInt16(r[1]) << 8)
-        // Decoder is the inverse of `attenuationBytes`: signed Int16 / 256.
-        // [0x00, 0x00] → 0 dB; [0x00, 0xff] → -1 dB; [0x00, 0x80] → -128 dB.
-        return Double(Int16(bitPattern: raw)) / 256.0
+        try levelDb(controlIn(cmd: 0x01, value: 0x0200 + bus.rawValue, index: 0x0a00, length: 2))
     }
 
     public func getImpedance(channel: Int) throws -> Impedance {
@@ -662,7 +565,7 @@ extension ScarlettDevice {
 
     public func getMixerSource(channel: Int) throws -> SignalSource {
         guard (0...17).contains(channel) else { throw ScarlettError.invalidArgument("mixer channel must be 0..17") }
-        let r = try controlIn(cmd: 0x01, value: 0x0600 + UInt16(channel), index: 0x3200, length: 2)
+        let r = try read(.source(channel: channel))
         return profile.signalSource(fromWireByte: r[0])
     }
 
@@ -679,10 +582,7 @@ extension ScarlettDevice {
     public func getMixerGain(channel: Int, bus: MixBus) throws -> Double {
         guard (0...17).contains(channel) else { throw ScarlettError.invalidArgument("mixer channel must be 0..17") }
         guard let idx = bus.matrixIndex else { return -.infinity }
-        let mtx = UInt16(channel << 3) + UInt16(idx & 0x07)
-        let r = try controlIn(cmd: 0x01, value: 0x0100 + mtx, index: 0x3c00, length: 2)
-        // gainBytes packs the dB value as a signed Int8 in the high byte.
-        return Double(Int8(bitPattern: r[1]))
+        return try levelDb(read(.gain(channel: channel, bus: idx)))
     }
 
     // ---- Hardware monitor section (18i20) ----------------------------------
@@ -695,7 +595,13 @@ extension ScarlettDevice {
     /// byte 2 = MUTE button, byte 3 = DIM button (order verified on real
     /// 18i20 hardware).  MixControl polled this and pushed changes into
     /// its UI via setGainFromHW/setDimFromHW/setMuteFromHW.
+    ///
+    /// Never sent to other models: an 18i8 refused it, and then answered no
+    /// request at all until it was switched off and on.
     public func getHardwareMonitorControls() throws -> HardwareMonitorState {
+        guard profile.hasHardwareMonitorControls else {
+            throw ScarlettError.invalidArgument("the \(profile.modelName) doesn't report its front panel")
+        }
         let r = try controlIn(cmd: 0x03, value: 0x0004, index: 0x3c00, length: 4)
         return HardwareMonitorState(
             potAttenuationDb: -Double(r[0]),
