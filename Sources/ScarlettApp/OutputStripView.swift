@@ -132,9 +132,10 @@ private struct OutputMeters: View {
     var body: some View {
         HStack(spacing: 1) {
             ForEach(pair.outputs, id: \.wValue) { output in
-                LevelMeter(db: state.outputLevel(output.wValue, in: state.peaks),
-                           peak: state.outputPeak(output.wValue), scale: .output)
-                    .frame(width: 6)
+                LevelMeter(state: state, scale: .output) {
+                    (state.outputLevel(output.wValue, in: state.peaks), state.outputPeak(output.wValue))
+                }
+                .frame(width: 6)
             }
         }
         .help("Level after the fader")

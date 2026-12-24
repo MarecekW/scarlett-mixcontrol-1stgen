@@ -121,55 +121,25 @@ struct FaderScale: View {
 
 /// One bar of a meter beside a fader.
 struct LevelMeter: View {
-    let db: Double
-    let peak: Double
+    let state: MixerState
     let scale: LevelScale
+    let levels: () -> MeterBar.Levels
 
     var body: some View {
-        Canvas { context, size in
-            let top = scale.y(scale.maxDb, height: size.height), bottom = size.height - FaderInset.bottom
-            let bar = CGRect(x: 0, y: top, width: size.width, height: bottom - top)
-            context.fill(Path(bar), with: .color(Palette.well.color))
-            LevelMeter.fill(&context, db: db, from: CGPoint(x: 0, y: bottom), to: CGPoint(x: 0, y: top), in: bar, scale: scale)
-            if peak > LevelScale.lowest {
-                let y = max(top, scale.y(peak, height: size.height) - 0.5)
-                context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(Palette.lit.color))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// Green to amber at −12 dB, red from −3.
-    static func fill(_ context: inout GraphicsContext, db: Double, from start: CGPoint, to end: CGPoint,
-                     in bar: CGRect, scale: LevelScale) {
-        // Below the scale is only an input's own noise, about −96 dB.
-        guard db > LevelScale.lowest else { return }
-        let level = scale.position(of: db)
-        let isVertical = start.x == end.x
-        let filled = isVertical
-            ? CGRect(x: bar.minX, y: bar.maxY - bar.height * level, width: bar.width, height: bar.height * level)
-            : CGRect(x: bar.minX, y: bar.minY, width: bar.width * level, height: bar.height)
-        let amber = scale.position(of: -12), red = scale.position(of: -3)
-        let gradient = Gradient(stops: [
-            .init(color: Palette.meterLow.color, location: 0), .init(color: Palette.meterLow.color, location: amber),
-            .init(color: Palette.meterMid.color, location: amber), .init(color: Palette.meterMid.color, location: red),
-            .init(color: Palette.meterHigh.color, location: red), .init(color: Palette.meterHigh.color, location: 1),
-        ])
-        context.fill(Path(filled), with: .linearGradient(gradient, startPoint: start, endPoint: end))
+        MeterBar(state: state, scale: scale, axis: .vertical,
+                 inset: EdgeInsets(top: FaderInset.top, leading: 0, bottom: FaderInset.bottom, trailing: 0), levels: levels)
+            .accessibilityHidden(true)
     }
 }
 
 /// The small meter in lists.
 struct ListMeter: View {
-    let db: Double
+    let state: MixerState
+    let db: () -> Double
 
     var body: some View {
-        Canvas { context, size in
-            let bar = CGRect(origin: .zero, size: size)
-            context.fill(Path(bar), with: .color(Palette.well.color))
-            LevelMeter.fill(&context, db: db, from: .zero, to: CGPoint(x: size.width, y: 0), in: bar, scale: .output)
-        }
-        .frame(height: 4)
-        .accessibilityHidden(true)
+        MeterBar(state: state, scale: .output, axis: .horizontal) { (db(), -.infinity) }
+            .frame(height: 4)
+            .accessibilityHidden(true)
     }
 }

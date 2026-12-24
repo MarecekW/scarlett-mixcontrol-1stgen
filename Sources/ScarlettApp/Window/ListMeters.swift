@@ -1,8 +1,6 @@
 import SwiftUI
 import ScarlettCore
 
-// Views of their own, so that only they are redrawn with every reading.
-
 /// The loudest of some sources.
 @MainActor
 struct SourceListMeter: View {
@@ -10,7 +8,7 @@ struct SourceListMeter: View {
     let sources: [MixBus]
 
     var body: some View {
-        ListMeter(db: sources.map { state.peaks.level(for: $0, profile: state.profile) }.max() ?? -.infinity)
+        ListMeter(state: state) { sources.map { state.peaks.level(for: $0, profile: state.profile) }.max() ?? -.infinity }
     }
 }
 
@@ -22,7 +20,9 @@ struct OutputListMeters: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            ForEach(pair.outputs, id: \.wValue) { ListMeter(db: state.outputLevel($0.wValue, in: state.peaks)) }
+            ForEach(pair.outputs, id: \.wValue) { output in
+                ListMeter(state: state) { state.outputLevel(output.wValue, in: state.peaks) }
+            }
         }
         .help("Level after the fader")
     }

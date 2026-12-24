@@ -63,13 +63,14 @@ extension MixerState {
     /// Put a reading on the meters and hold its peaks.  Those of the outputs
     /// are held as they were played: moving a fader later doesn't move them.
     func show(_ reading: PeakReading) {
-        peaks = reading
-        peaksMax = reading.combined(with: peaksMax, using: max)
+        let highest = reading.combined(with: peaksMax, using: max)
+        if highest != peaksMax { peaksMax = highest }
         for output in profile.physicalOutputs {
             let level = outputLevel(output.wValue, in: reading)
             if level > outputPeak(output.wValue) { outputPeaks[output.wValue] = level }
             if sourceLevel(ofOutput: output.wValue, in: reading) >= LevelText.clip { clippedOutputs.insert(output.wValue) }
         }
+        peaks = reading
     }
 
     func outputPeak(_ output: UInt16) -> Double { outputPeaks[output] ?? -.infinity }

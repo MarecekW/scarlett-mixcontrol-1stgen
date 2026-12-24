@@ -241,8 +241,7 @@ struct InputSwitches: View {
     }
 }
 
-/// Meters of a strip.  Views of their own, so that only they are redrawn
-/// with every reading.
+/// Meters of a strip.
 @MainActor
 private struct SourceMeters: View {
     let state: MixerState
@@ -252,15 +251,17 @@ private struct SourceMeters: View {
         HStack(spacing: 1) {
             ForEach(sources.indices, id: \.self) { side in
                 let bus = sources[side].bus
-                LevelMeter(db: state.peaks.level(for: bus, profile: state.profile),
-                           peak: state.peaksMax.level(for: bus, profile: state.profile), scale: .channel)
-                    .frame(width: sources.count > 1 ? 6 : 11)
+                LevelMeter(state: state, scale: .channel) {
+                    (state.peaks.level(for: bus, profile: state.profile), state.peaksMax.level(for: bus, profile: state.profile))
+                }
+                .frame(width: sources.count > 1 ? 6 : 11)
             }
         }
         .help("Level before the fader")
     }
 }
 
+/// A view of its own, so that only it is redrawn with a new peak.
 @MainActor
 private struct SourcePeak: View {
     let state: MixerState
