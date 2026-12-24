@@ -9,6 +9,8 @@ struct SourceListMeter: View {
 
     var body: some View {
         ListMeter(state: state) { sources.map { state.peaks.level(for: $0, profile: state.profile) }.max() ?? -.infinity }
+            // Another source starts empty, not with the level of the last one.
+            .id(sources)
     }
 }
 

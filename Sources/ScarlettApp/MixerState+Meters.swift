@@ -41,7 +41,8 @@ extension MixerState {
                 readClock()
             }
             // 30 readings a second, so a drum shows when it's heard.
-            try? await Task.sleep(until: started + .milliseconds(33), tolerance: .milliseconds(1))
+            // After a slow one, the window still gets some time.
+            try? await Task.sleep(until: max(started + .milliseconds(33), .now + .milliseconds(10)), tolerance: .milliseconds(1))
         }
     }
 

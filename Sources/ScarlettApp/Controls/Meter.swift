@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The bar of a meter: up at once, and down smoothly.  A plain view that
-/// draws itself: through SwiftUI, each frame would lay out the whole window.
+/// updates itself: through SwiftUI, each reading would lay out the whole window.
 struct MeterBar: NSViewRepresentable {
     typealias Levels = (db: Double, peak: Double)
 

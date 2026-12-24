@@ -24,11 +24,40 @@ final class MeterTests: XCTestCase {
 
     /// Height of the lit part after a reading, from the drawn pixels.
     private func litHeight(_ view: MeterView) throws -> Double {
+        let image = try picture(view)
+        let lit = (0..<image.pixelsHigh).filter { (image.colorAt(x: 2, y: $0)?.greenComponent ?? 0) > 0.2 }
+        return Double(lit.count) * 200 / Double(image.pixelsHigh)
+    }
+
+    private func picture(_ view: MeterView) throws -> NSBitmapImageRep {
         view.refresh()
         let image = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: image)
-        let lit = (0..<image.pixelsHigh).filter { (image.colorAt(x: 2, y: $0)?.greenComponent ?? 0) > 0.2 }
-        return Double(lit.count) * 200 / Double(image.pixelsHigh)
+        return image
+    }
+
+    func testGrowsFromTheBottom() throws {
+        let (_, view) = meter()
+        levels.db = -30
+        let image = try picture(view)
+        XCTAssertGreaterThan(try XCTUnwrap(image.colorAt(x: 2, y: image.pixelsHigh - 2)).greenComponent, 0.2)
+        XCTAssertLessThan(try XCTUnwrap(image.colorAt(x: 2, y: 1)).greenComponent, 0.2)
+    }
+
+    func testAnotherSourceStartsEmpty() throws {
+        let state = TestRig(.scarlett18i8, reads: .zeroLevelsAndRouting).state
+        let host = NSHostingView(rootView: SourceListMeter(state: state, sources: [.daw1]))
+        host.frame = CGRect(x: 0, y: 0, width: 100, height: 4)
+        func meter() throws -> MeterView {
+            host.layoutSubtreeIfNeeded()
+            func find(_ view: NSView) -> MeterView? { view as? MeterView ?? view.subviews.lazy.compactMap(find).first }
+            return try XCTUnwrap(find(host))
+        }
+        let first = try meter()
+        host.rootView = SourceListMeter(state: state, sources: [.daw1])
+        XCTAssertIdentical(try meter(), first)
+        host.rootView = SourceListMeter(state: state, sources: [.daw2])
+        XCTAssertNotIdentical(try meter(), first)
     }
 
     func testDrawsTheLevelOnItsScale() throws {

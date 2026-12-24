@@ -254,6 +254,7 @@ private struct SourceMeters: View {
                 LevelMeter(state: state, scale: .channel) {
                     (state.peaks.level(for: bus, profile: state.profile), state.peaksMax.level(for: bus, profile: state.profile))
                 }
+                .id(bus)
                 .frame(width: sources.count > 1 ? 6 : 11)
             }
         }
