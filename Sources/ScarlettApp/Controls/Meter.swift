@@ -79,6 +79,9 @@ final class MeterView: NSView {
         fill(Self.low, 0, min(drawn.level, amber))
         fill(Self.mid, amber, min(drawn.level, red))
         fill(Self.high, red, drawn.level)
-        if drawn.peak > 0 { fill(Self.peak, max(0, drawn.peak - 0.5), min(full, drawn.peak + 0.5)) }
+        if drawn.peak > 0 {
+            let end = min(full, drawn.peak + 0.5)
+            fill(Self.peak, end - 1, end)
+        }
     }
 }

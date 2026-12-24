@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 import ScarlettTestSupport
 @testable import ScarlettApp
@@ -34,6 +35,22 @@ final class MeterTests: XCTestCase {
             levels.db = db
             XCTAssertEqual(try litHeight(view), db < -60 ? 0 : LevelScale.output.position(of: db) * 200, accuracy: 1.1)
         }
+    }
+
+    func testThePeakLineIsAsThickAtTheTop() throws {
+        let (_, view) = meter()
+        for db in [-6.0, 0] {
+            levels.peak = db
+            XCTAssertEqual(try litHeight(view), 1, accuracy: 0.01, "\(db) dB")
+        }
+    }
+
+    func testMetersOnScreenGetTheReadings() {
+        let state = TestRig(.scarlett18i8, reads: .zeroLevelsAndRouting).state
+        let host = NSHostingView(rootView: LevelMeter(state: state, scale: .output) { (-20, -10) })
+        host.frame = CGRect(x: 0, y: 0, width: 6, height: 200)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(state.meters.allObjects.count, 1)
     }
 
     func testEveryReadingIsComparedWithWhatsDrawn() throws {
