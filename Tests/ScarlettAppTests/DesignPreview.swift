@@ -82,7 +82,7 @@ final class DesignPreview: XCTestCase {
                              ScarlettPreset(name: "Studio", setup: .standard(for: .scarlett8i6))]
         try render(PresetsMenu(state: rig.state) {}.background(Palette.strip.color), size: CGSize(width: 270, height: 260),
                    to: folder.appendingPathComponent("presets.png"))
-        try render(ChannelEditor(state: rig.state, setup: setup, channel: 4, mix: 0, wantsName: .constant(false)).background(Palette.window.color),
+        try render(ChannelEditor(state: rig.state, setup: setup, channel: 4, wantsName: .constant(false)).background(Palette.window.color),
                    size: CGSize(width: 208, height: 180), to: folder.appendingPathComponent("editor.png"))
         rig.state.selection = [1]
         try render(strips, size: CGSize(width: CGFloat(setup.strips.count) * 73, height: 505),
@@ -118,10 +118,11 @@ final class DesignPreview: XCTestCase {
         for (input, level) in ([-19, -24, -.infinity, -.infinity, -13, -15] as [Double]).enumerated() { peaks.inputs[input] = level }
         (peaks.daw[0], peaks.daw[1]) = (-9, -2)
         for bus in 0..<4 { peaks.mixer[bus] = [-8, -6, -10, -9][bus] }
-        rig.state.peaks = peaks
+        let now = peaks
         peaks.inputs[0] = -6.2
         peaks.daw[1] = 0
-        rig.state.peaksMax = peaks
+        rig.state.show(peaks)
+        rig.state.show(now)
         return rig
     }
 

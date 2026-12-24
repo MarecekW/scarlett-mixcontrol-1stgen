@@ -83,7 +83,7 @@ private struct ChannelNameCell: View {
             ChannelMenus(state: state, setup: setup, channel: channel, mix: state.selectedMix).name { isEditing = true }
         }
         .popover(isPresented: $isEditing, arrowEdge: .trailing) {
-            ChannelEditor(state: state, setup: state.setup ?? setup, channel: channel, mix: nil, wantsName: .constant(true))
+            ChannelEditor(state: state, setup: state.setup ?? setup, channel: channel, wantsName: .constant(true))
         }
     }
 }

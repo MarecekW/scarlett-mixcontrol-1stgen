@@ -28,7 +28,7 @@ struct ChannelList: View {
                 }
             }
             if let channel = state.selection.min() {
-                ChannelEditor(state: state, setup: setup, channel: channel, mix: mix, wantsName: Binding {
+                ChannelEditor(state: state, setup: setup, channel: channel, wantsName: Binding {
                     channelToRename == channel
                 } set: { _ in
                     channelToRename = nil

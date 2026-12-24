@@ -46,6 +46,12 @@ struct ChannelStripView: View {
                     state.editSends(of: channel, mix: mix) { $0.pan = new }
                 }, label: "\(name) \(isLinked ? "balance" : "pan")", editing: state.setEditing)
                 .contextMenu { menus.pan }
+                if isLinked {
+                    SmallSlider.width(Binding { state.setup?[channel, mix].width ?? 1 } set: { new in
+                        state.editSends(of: channel, mix: mix) { $0.width = new }
+                    }, label: "\(name) stereo width", editing: state.setEditing)
+                    .contextMenu { menus.width }
+                }
             }
         } buttons: {
             MuteButton(title: "M", label: name, isOn: send.isMuted,
@@ -84,7 +90,7 @@ struct ChannelStripView: View {
                     .help("\(name). Click to select, double-click to edit.")
                     .contextMenu { menus.name(edit: edit) }
                     .popover(isPresented: $isEditing, arrowEdge: .top) {
-                        ChannelEditor(state: state, setup: state.setup ?? setup, channel: channel, mix: mix, wantsName: .constant(true))
+                        ChannelEditor(state: state, setup: state.setup ?? setup, channel: channel, wantsName: .constant(true))
                     }
             }
         }
@@ -131,6 +137,13 @@ struct ChannelMenus {
             Button(title) { state.editSends(of: channel, mix: mix) { $0.pan = pan } }
         }
         copyMenu("Copy To", otherMixes.filter(setup.isStereoMix)) { ($1.pan, $1.width) = ($0.pan, $0.width) }
+    }
+
+    @ViewBuilder
+    var width: some View {
+        ForEach([("Full Stereo", 1.0), ("Half", 0.5), ("Mono", 0)], id: \.0) { title, width in
+            Button(title) { state.editSends(of: channel, mix: mix) { $0.width = width } }
+        }
     }
 
     @ViewBuilder

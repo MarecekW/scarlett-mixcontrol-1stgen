@@ -11,6 +11,8 @@ struct Adjustable: ViewModifier {
     @Binding var position: Double
     let axis: Axis
     let length: CGFloat
+    /// Two ends that move apart from the middle: dragging out is more.
+    var isTwoSided = false
     let label: String
     let valueText: String
     /// Up or down one step; finer with Shift.
@@ -83,7 +85,8 @@ struct Adjustable: ViewModifier {
             drag = (position, 0)
         }
         guard let last = drag, length > 0 else { return }
-        let travelled = axis == .vertical ? -gesture.translation.height : gesture.translation.width
+        let right = isTwoSided && gesture.startLocation.x < length ? -gesture.translation.width : gesture.translation.width
+        let travelled = axis == .vertical ? -gesture.translation.height : right
         let speed = NSEvent.modifierFlags.contains(.shift) ? 0.2 : 1
         let new = last.position + (travelled - last.travelled) / length * speed
         drag = (min(max(new, 0), 1), travelled)
