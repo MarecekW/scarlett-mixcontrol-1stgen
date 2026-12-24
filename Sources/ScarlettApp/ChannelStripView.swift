@@ -48,7 +48,7 @@ struct ChannelStripView: View {
                 .contextMenu { menus.pan }
                 if isLinked {
                     SmallSlider.width(Binding { state.setup?[channel, mix].width ?? 1 } set: { new in
-                        state.editSends(of: channel, mix: mix) { $0.width = new }
+                        state.setWidth(new, channel: channel, mix: mix)
                     }, label: "\(name) stereo width", editing: state.setEditing)
                     .contextMenu { menus.width }
                 }
@@ -142,7 +142,7 @@ struct ChannelMenus {
     @ViewBuilder
     var width: some View {
         ForEach([("Full Stereo", 1.0), ("Half", 0.5), ("Mono", 0)], id: \.0) { title, width in
-            Button(title) { state.editSends(of: channel, mix: mix) { $0.width = width } }
+            Button(title) { state.setWidth(width, channel: channel, mix: mix) }
         }
     }
 

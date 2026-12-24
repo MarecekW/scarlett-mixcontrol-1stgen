@@ -409,4 +409,46 @@ final class EditingTests: XCTestCase {
         state.clearMaxPeaks()
         XCTAssertEqual(state.outputPeak(0), -.infinity)
     }
+
+    func testClippingStaysWithTheOutputThatPlayedIt() {
+        let state = connected().state
+        state.edit { setup in
+            for output in [0, 1, 2, 3] as [UInt16] { setup.outputs[output] = output % 2 == 0 ? .m1 : .m2 }
+            (setup.outputs[4], setup.outputs[5]) = (.m3, .m4)
+        }
+        var reading = PeakReading.empty
+        reading.mixer[0] = 0
+        state.show(reading)
+        XCTAssertEqual(state.clippedOutputs, [0, 2])
+        state.clearOutputPeak(0)
+        XCTAssertEqual(state.clippedOutputs, [2])
+        state.edit { ($0.outputs[2], $0.outputs[4]) = (.m3, .m1) }
+        state.show(.empty)
+        XCTAssertEqual(state.clippedOutputs, [2])
+        state.clearMaxPeaks()
+        XCTAssertEqual(state.clippedOutputs, [])
+    }
+
+    func testWidthIsOnlySetOnStereoStrips() throws {
+        let state = connected().state
+        let before = try XCTUnwrap(state.setup)
+        XCTAssertTrue(before.isLinked(16) && !before.isLinked(0))
+        state.selection = [0, 16]
+        state.setWidth(0.5, channel: 16, mix: 0)
+        XCTAssertEqual(state.setup?[16, 0].width, 0.5)
+        XCTAssertEqual(state.setup?[0, 0].width, 1)
+        state.setWidth(1, channel: 16, mix: 0)
+        XCTAssertEqual(state.setup, before)
+    }
+
+    func testWhichEndOfTheWidthADragTakes() {
+        func isLeftEnd(_ start: CGFloat, _ moved: CGFloat, _ position: Double) -> Bool {
+            Adjustable.isLeftEnd(start: start, moved: moved, middle: 30, position: position)
+        }
+        XCTAssertTrue(isLeftEnd(5, 3, 1) && isLeftEnd(5, -3, 1))
+        XCTAssertFalse(isLeftEnd(55, 3, 1) || isLeftEnd(55, -3, 1))
+        // Closed: whichever way it goes, it opens.
+        XCTAssertTrue(isLeftEnd(32, -3, 0))
+        XCTAssertFalse(isLeftEnd(28, 3, 0))
+    }
 }

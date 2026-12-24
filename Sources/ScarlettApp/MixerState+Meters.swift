@@ -68,17 +68,17 @@ extension MixerState {
         for output in profile.physicalOutputs {
             let level = outputLevel(output.wValue, in: reading)
             if level > outputPeak(output.wValue) { outputPeaks[output.wValue] = level }
+            if sourceLevel(ofOutput: output.wValue, in: reading) >= LevelText.clip { clippedOutputs.insert(output.wValue) }
         }
     }
 
     func outputPeak(_ output: UInt16) -> Double { outputPeaks[output] ?? -.infinity }
 
-    func clearMaxPeaks() { (peaksMax, outputPeaks) = (.empty, [:]) }
+    func clearMaxPeaks() { (peaksMax, outputPeaks, clippedOutputs) = (.empty, [:], []) }
     func clearMaxPeak(_ source: MixBus) { peaksMax.clear(source, profile: profile) }
-    /// Also whether its source clipped.
     func clearOutputPeak(_ output: UInt16) {
         outputPeaks[output] = nil
-        clearMaxPeak(setup?.outputs[output] ?? .off)
+        clippedOutputs.remove(output)
     }
 }
 

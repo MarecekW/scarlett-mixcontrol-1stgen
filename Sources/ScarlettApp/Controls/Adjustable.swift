@@ -23,7 +23,7 @@ struct Adjustable: ViewModifier {
     let editing: (Bool) -> Void
 
     /// Kept apart from `position`, which may snap or round.
-    @State private var drag: (position: Double, travelled: CGFloat)?
+    @State private var drag: (position: Double, travelled: CGFloat, direction: CGFloat)?
     /// Goes back to false when a drag ends in any way, also when it's cancelled.
     @GestureState private var isDragging = false
     @State private var scrollPosition: Double?
@@ -82,15 +82,22 @@ struct Adjustable: ViewModifier {
         if drag == nil {
             focus()
             editing(true)
-            drag = (position, 0)
+            let isLeftEnd = isTwoSided && Self.isLeftEnd(start: gesture.startLocation.x, moved: gesture.translation.width,
+                                                         middle: length, position: position)
+            drag = (position, 0, isLeftEnd ? -1 : 1)
         }
         guard let last = drag, length > 0 else { return }
-        let right = isTwoSided && gesture.startLocation.x < length ? -gesture.translation.width : gesture.translation.width
-        let travelled = axis == .vertical ? -gesture.translation.height : right
+        let travelled = axis == .vertical ? -gesture.translation.height : gesture.translation.width * last.direction
         let speed = NSEvent.modifierFlags.contains(.shift) ? 0.2 : 1
         let new = last.position + (travelled - last.travelled) / length * speed
-        drag = (min(max(new, 0), 1), travelled)
+        drag = (min(max(new, 0), 1), travelled, last.direction)
         position = drag!.position
+    }
+
+    /// Which end of a two-sided control a drag takes.  Closed, both are in the
+    /// middle, so it's the one on the side the drag goes to.
+    static func isLeftEnd(start: CGFloat, moved: CGFloat, middle: CGFloat, position: Double) -> Bool {
+        position == 0 ? moved < 0 : start < middle
     }
 
     // MARK: - Scrolling

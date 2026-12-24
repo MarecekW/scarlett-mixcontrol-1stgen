@@ -50,6 +50,12 @@ extension MixerState {
         edit { setup in for channel in channels { change(&setup[channel, mix]) } }
     }
 
+    /// Only stereo strips have a width.
+    func setWidth(_ width: Double, channel: Int, mix: Int) {
+        let channels = targets(of: channel)
+        edit { setup in for channel in channels where setup.isLinked(channel) { setup[channel, mix].width = width } }
+    }
+
     /// Set a fader, and those selected with it, to the same level.
     func resetLevel(_ db: Double = 0, channel: Int, mix: Int) {
         editSends(of: channel, mix: mix) { $0.level = db }

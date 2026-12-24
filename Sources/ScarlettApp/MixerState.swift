@@ -127,6 +127,8 @@ final class MixerState {
     var peaksMax: PeakReading = .empty
     /// The same for what each output played, after its fader.
     var outputPeaks: [UInt16: Double] = [:]
+    /// Outputs whose source clipped while they played it.
+    var clippedOutputs: Set<UInt16> = []
     /// The last meter read failed.
     var metersStale = false
 

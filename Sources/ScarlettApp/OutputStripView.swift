@@ -148,7 +148,7 @@ private struct OutputPeak: View {
 
     var body: some View {
         let peaks = pair.outputs.map { state.outputPeak($0.wValue) }
-        let isClipped = pair.outputs.contains { state.sourceLevel(ofOutput: $0.wValue, in: state.peaksMax) >= LevelText.clip }
+        let isClipped = pair.outputs.contains { state.clippedOutputs.contains($0.wValue) }
         PeakField(peak: peaks.max() ?? -.infinity, isClipped: isClipped) {
             pair.outputs.forEach { state.clearOutputPeak($0.wValue) }
         }

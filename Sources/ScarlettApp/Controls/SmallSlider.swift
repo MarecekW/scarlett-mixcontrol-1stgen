@@ -64,7 +64,7 @@ struct SmallSlider: View {
                 Spacer(minLength: 0)
                 if reach > 0 { RoundedRectangle(cornerRadius: 1).fill(Palette.lit.color).frame(width: Self.endWidth) }
             }
-            .frame(width: max(2 * reach + Self.endWidth, Self.endWidth))
+            .frame(width: 2 * reach + Self.endWidth)
         }
         .frame(height: 9)
         .offset(x: travel - reach, y: 5)

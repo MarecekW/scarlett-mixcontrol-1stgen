@@ -72,10 +72,12 @@ extension MixerSetup {
         takeSources(from: reading, profile: profile)
 
         /// Whether a channel still has the gains last sent for this mix.
+        /// Within a dB, as some models may only keep whole ones.
         func isUnchanged(_ channel: Int, _ mix: Int) -> Bool {
             (isStereoMix(mix) ? [mix, mix + 1] : [mix]).allSatisfy {
                 let control = DeviceControl.gain(channel: channel, bus: $0)
-                return reading.image[control] == lastSent[control]
+                guard let read = reading.image[control], let sent = lastSent[control] else { return false }
+                return abs(levelDb(read) - levelDb(sent)) < 1
             }
         }
         let changed = mixTabs.flatMap { mix in

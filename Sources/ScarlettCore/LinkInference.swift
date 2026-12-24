@@ -15,8 +15,8 @@ public enum LinkInference {
     /// source and, on every mix pair, either all four cells are silent or
     /// the pair is hard L/R (left channel only on the left bus, right channel
     /// only on the right bus) with levels within 1 dB, and at least one mix
-    /// pair is audible.  The device stores whole dB, so equal levels can read
-    /// back 1 dB apart.
+    /// pair is audible.  Older versions sent whole dB, which could leave equal
+    /// levels 1 dB apart.
     public static func linkedPairs(gains: [[Double]], hasSource: [Bool]) -> Set<Int> {
         var found = Set<Int>()
         let channels = min(gains.count, hasSource.count)

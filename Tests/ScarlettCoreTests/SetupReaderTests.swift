@@ -133,4 +133,19 @@ final class SetupReaderTests: XCTestCase {
         _ = setup.update(from: reading, lastSent: setup.image(for: profile), profile: profile)
         XCTAssertTrue(setup.isValid(for: profile))
     }
+
+    func testLoadingKeepsTenthsEvenFromAnInterfaceThatRoundsThem() throws {
+        var setup = MixerSetup.standard(for: profile)
+        setup[0, 0].level = -3.4
+        setup[1, 0].isSoloed = true
+        setup[16, 0] = .init(level: -9.3, width: 0.5)
+        XCTAssertEqual(try loaded(setup) { _ in }, setup)
+
+        let (device, _) = device(profile, holding: setup)
+        let sent = setup.image(for: profile)
+        for case (.gain(let channel, let bus), let bytes) in sent { write(device, channel, bus, levelDb(bytes).rounded()) }
+        var result = setup
+        XCTAssertEqual(result.update(from: try XCTUnwrap(device.readMixer()), lastSent: sent, profile: profile), [])
+        XCTAssertEqual(result, setup)
+    }
 }
