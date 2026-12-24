@@ -41,7 +41,7 @@ for the <strong>1st-generation Scarlett 8i6, 6i6, 18i6, 18i8 and 18i20</strong>.
 | 🎛️  | **Mixer** — 18 channels into up to 8 mixes, each with its own level, pan, mute and solo per channel |
 | 🔗  | **Stereo and mono** — link channels into stereo strips with balance and width, split a stereo mix into two mono ones, or play a mix in mono |
 | 🧮  | **All mixes** — every channel's level in every mix on one page                              |
-| 🔀  | **Routing** — what each output plays, both sides together or apart, and what your DAW records on each USB input |
+| 🔀  | **Routing** — what each output plays, both sides together or apart, and what your DAW records on each input |
 | 🕹️  | **18i20 front panel** — its volume knob, Dim and Mute work on the Monitor outputs while the app runs |
 | 🔘  | **Hardware switches** — instrument level, pad, high gain, clock source, sample rate         |
 | 📊  | **Live meters** with peak hold and clip warning                                             |
@@ -58,7 +58,7 @@ for the <strong>1st-generation Scarlett 8i6, 6i6, 18i6, 18i8 and 18i20</strong>.
     <tr>
       <td align="center">
         <img src="docs/screenshots/scr-mixcontrol-routing.png" alt="Routing" width="100%" /><br/>
-        <sub><strong>Routing</strong> — outputs and USB inputs</sub>
+        <sub><strong>Routing</strong> — outputs and DAW inputs</sub>
       </td>
       <td align="center">
         <img src="docs/screenshots/scr-mixcontrol-all-mixes.png" alt="All mixes" width="100%" /><br/>
@@ -144,7 +144,7 @@ The protocol itself was reverse-engineered by extracting the per-product signal 
 | -------- | ------------------------- | ------------------------------------------ |
 | `0x3200` | Matrix-mixer input source | Source picker on each matrix channel strip |
 | `0x3300` | Physical output routing   | "Outputs" on the Routing page            |
-| `0x3400` | USB capture routing       | "USB inputs" on the Routing page           |
+| `0x3400` | USB capture routing       | "DAW inputs" on the Routing page           |
 
 **Firmware quirks worth knowing:**
 
