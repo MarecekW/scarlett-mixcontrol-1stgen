@@ -113,8 +113,8 @@ jobs:
                Or: `xattr -dr com.apple.quarantine "/Applications/Scarlett MixControl.app"`
 
             ### Supported hardware (1st gen)
-            - **8i6**, **18i8**, **18i20** — confirmed on hardware
-            - **6i6**, **18i6** — driven from MixControl's byte tables; awaiting full hardware confirmation
+            - **8i6**, **6i6**, **18i8**, **18i20** — confirmed on hardware
+            - **18i6** — driven from MixControl's byte tables; awaiting hardware confirmation
 
             ### Build info
             | | |

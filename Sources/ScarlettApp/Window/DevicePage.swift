@@ -303,7 +303,7 @@ private struct CompatibilityCard: View {
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            CardNote("Green is confirmed, yellow is beta. Only 1st Gen is supported.").underRows
+            CardNote("Green: confirmed. Yellow: beta. 1st Gen only.").underRows
         }
     }
 }
