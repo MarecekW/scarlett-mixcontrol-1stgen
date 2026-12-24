@@ -106,12 +106,30 @@ private struct IdentityCard: View {
         } content: {
             CardRows {
                 CardRow("Generation", "1st Gen")
-                CardRow("Firmware", isConnected ? state.firmware.map(String.init) ?? "Unknown" : "—")
+                CardRow(label: "Firmware") { FirmwareVersion(state: state) }
                 CardRow("Serial", isConnected ? state.serial ?? "Not available on this unit" : "—")
                 CardRow("Vendor", "Focusrite (0x1235)")
                 CardRow("Product", profile.map { String(format: "0x%04X", $0.productID) } ?? "—")
                 CardRow("Inputs and outputs", profile.map { "\($0.captureChannelCount) in, \($0.physicalOutputs.count) out" } ?? "—")
             }
+        }
+    }
+}
+
+/// With a hint if there's a newer one.  Only Focusrite's own app can install
+/// it, and one that fails could break the interface, so it's no more than that.
+@MainActor
+private struct FirmwareVersion: View {
+    let state: MixerState
+
+    var body: some View {
+        let version = state.isConnected ? state.firmware : nil
+        Text(version.map(String.init) ?? (state.isConnected ? "Unknown" : "—")).textSelection(.enabled)
+        if let version, version < state.profile.latestFirmware {
+            Link("\(String(state.profile.latestFirmware)) available", destination: state.profile.downloadPage)
+                .foregroundStyle(Palette.pin.color)
+                .help("Optional. It fixes changing the clock source on macOS 10.13 and later. Focusrite's MixControl installs it, "
+                      + "which may need an older Mac or a Windows PC. Don't use a virtual machine: the interface can get lost halfway.")
         }
     }
 }
@@ -177,7 +195,7 @@ private struct StoredSettingsCard: View {
                     show("Sent")
                 }
                     .disabled(state.setup == nil)
-                    .help("Mixer, routing and USB inputs, if other software changed them")
+                    .help("Mixer, routing and DAW inputs, if other software changed them")
                 Button("Reset routing and mixer") { asksToReset = true }
                     .buttonStyle(BarButtonStyle(kind: .danger, fillsWidth: true))
                 if let result, result.setup == state.setup {
@@ -205,7 +223,7 @@ private struct StoredSettingsCard: View {
         .confirmationDialog("Reset routing and mixer?", isPresented: $asksToReset) {
             Button("Reset", role: .destructive) { state.userLoadStandardSetup() }
         } message: {
-            Text("Channels, mixes, outputs and USB inputs go back to the standard setup, and their names are cleared. "
+            Text("Channels, mixes, outputs and DAW inputs go back to the standard setup, and their names are cleared. "
                  + "Output volumes, input switches and the clock stay. "
                  + (state.setup == nil ? "The app can't read how the interface is set now, so you can't undo this."
                                        : "You can undo this."))

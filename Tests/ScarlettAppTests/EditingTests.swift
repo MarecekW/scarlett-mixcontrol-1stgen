@@ -236,7 +236,7 @@ final class EditingTests: XCTestCase {
         let state = connected().state
         state.edit { ($0.outputs[2], $0.outputs[3]) = (.m1, .m2); ($0.outputs[4], $0.outputs[5]) = (.m3, .m4) }
         state.userSetCaptureRoute(channel: 6, to: .m2)
-        XCTAssertEqual(state.listeners(toMix: 0, except: state.physicalOutputGroups[0]), ["Phones 1", "USB 7"])
+        XCTAssertEqual(state.listeners(toMix: 0, except: state.physicalOutputGroups[0]), ["Phones 1", "DAW input 7"])
     }
 
     // MARK: - Channel list
@@ -394,14 +394,19 @@ final class EditingTests: XCTestCase {
         XCTAssertTrue(rig.state.logText.hasPrefix("Scarlett 18i20, firmware"))
     }
 
-    func testUnknownUSBInputsArentChangedOnes() {
-        let rig = TestRig(.scarlett8i6, reads: .zeroLevelsAndRouting)
-        rig.connect()
-        XCTAssertNil(rig.state.usbInputs[0])
-        XCTAssertFalse(rig.state.isUSBInputChanged(0))
-        rig.state.userSetCaptureRoute(channel: 0, to: .m1)
-        XCTAssertTrue(rig.state.isUSBInputChanged(0))
-        rig.state.resetUSBInputs()
-        XCTAssertFalse(rig.state.isUSBInputChanged(0))
+    func testOutputPeaksStayWhereTheyWerePlayed() {
+        let state = connected().state
+        var reading = PeakReading.empty
+        reading.mixer[0] = -10
+        state.show(reading)
+        XCTAssertEqual(state.outputPeak(0), -10)
+        state.userSetPairAtten(leftWValue: 0, db: -20)
+        XCTAssertEqual(state.outputPeak(0), -10)
+        XCTAssertEqual(state.outputLevel(0, in: state.peaks), -30)
+        state.clearOutputPeak(0)
+        state.show(reading)
+        XCTAssertEqual(state.outputPeak(0), -30)
+        state.clearMaxPeaks()
+        XCTAssertEqual(state.outputPeak(0), -.infinity)
     }
 }

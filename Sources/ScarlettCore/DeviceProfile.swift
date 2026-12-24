@@ -104,6 +104,15 @@ public struct DeviceProfile: Sendable, Equatable {
     /// mirror (front-panel volume knob + DIM/MUTE buttons, readable via
     /// `getHardwareMonitorControls`).  Only the 18i20 in the 1st-gen family.
     public var hasHardwareMonitorControls: Bool { productID == 0x800c }
+
+    /// In MixControl 1.10.6, Focusrite's last version.
+    public var latestFirmware: Int { [.scarlett8i6, .scarlett18i6].contains(self) ? 608 : 1100 }
+
+    /// Focusrite's page with MixControl for this model.
+    public var downloadPage: URL {
+        let model = modelName.lowercased().replacingOccurrences(of: " ", with: "-")
+        return URL(string: "https://downloads.focusrite.com/focusrite/scarlett-1st-gen/\(model)-1st-gen")!
+    }
 }
 
 public struct SourceDescriptor: Sendable, Hashable, Identifiable {

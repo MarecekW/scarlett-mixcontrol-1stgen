@@ -115,7 +115,7 @@ final class ConnectTests: XCTestCase {
 
     private func monitor(_ rig: TestRig) -> Double {
         rig.state.finishSending()
-        return attenuationDb(rig.usb.stored(.outputLevel(0)))
+        return levelDb(rig.usb.stored(.outputLevel(0)))
     }
 
     func testTheFrontPanelOnlyTurnsMonitorDownUntilTheKnobMoves() {

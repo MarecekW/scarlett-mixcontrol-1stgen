@@ -247,31 +247,23 @@ public enum SignalOut: UInt16 {
 
 // MARK: - Gain encoding (matches x42 byte-for-byte)
 
-/// Bus attenuation: -∞ .. 0 dB → 2 bytes LE.
-/// Clamps at -128 dB and 0 dB.
-public func attenuationBytes(db: Double) -> [UInt8] {
-    if db <= -128 { return [0x00, 0x80] }
-    if db >= 0    { return [0x00, 0x00] }
-    let raw = Int(floor(65536.5 + 256.0 * db))
-    return [UInt8(raw & 0xff), UInt8((raw >> 8) & 0xff)]
-}
+/// Output level, up to 0 dB.
+public func attenuationBytes(db: Double) -> [UInt8] { levelBytes(db: min(db, 0)) }
 
-/// Mixer-matrix per-cell gain: -128 .. +6 dB → 2 bytes LE.
-public func gainBytes(db: Double) -> [UInt8] {
-    // The small extra keeps halves rounding up after a trip through pan maths.
-    var v = Int(floor(db + 0.5 + 1e-6))
-    if v <= -128 { return [0x00, 0x80] }
-    if v > 6     { return [0x00, 0x06] }
-    if v >= 0    { return [0x00, UInt8(v)] }
-    // negative: two's-complement-ish in the high byte
-    v = 0x100 + v
-    return [0x00, UInt8(v)]
+/// Matrix gain, up to +6 dB.  Linux and x42 send whole dB, but the 18i8 plays
+/// fractions as well (measured).
+public func gainBytes(db: Double) -> [UInt8] { levelBytes(db: min(db, MixGain.maxDb)) }
+
+/// 1/256 dB, as a signed 16-bit number, low byte first; -128 dB is off.
+private func levelBytes(db: Double) -> [UInt8] {
+    let raw = Int16(max(floor(db * 256 + 0.5), -32768))
+    return [UInt8(truncatingIfNeeded: raw), UInt8(truncatingIfNeeded: raw >> 8)]
 }
 
 public func muteBytes(_ muted: Bool) -> [UInt8] { [muted ? 1 : 0, 0] }
 
-/// Inverse of `attenuationBytes`: [0, 0] is 0 dB, [0, 0x80] is -128 dB.
-public func attenuationDb(_ bytes: [UInt8]) -> Double {
+/// Inverse of `attenuationBytes` and `gainBytes`.
+public func levelDb(_ bytes: [UInt8]) -> Double {
     Double(Int16(bitPattern: UInt16(bytes[0]) | UInt16(bytes[1]) << 8)) / 256
 }
 
@@ -438,7 +430,7 @@ extension ScarlettDevice {
     }
 
     public func getOutputAttenuation(outputWValue: UInt16) throws -> Double {
-        try attenuationDb(read(.outputLevel(outputWValue)))
+        try levelDb(read(.outputLevel(outputWValue)))
     }
 
     public func getOutputMute(outputWValue: UInt16) throws -> Bool {
@@ -540,7 +532,7 @@ extension ScarlettDevice {
     }
 
     public func getAttenuation(_ bus: SignalOut) throws -> Double {
-        try attenuationDb(controlIn(cmd: 0x01, value: 0x0200 + bus.rawValue, index: 0x0a00, length: 2))
+        try levelDb(controlIn(cmd: 0x01, value: 0x0200 + bus.rawValue, index: 0x0a00, length: 2))
     }
 
     public func getImpedance(channel: Int) throws -> Impedance {
@@ -590,9 +582,7 @@ extension ScarlettDevice {
     public func getMixerGain(channel: Int, bus: MixBus) throws -> Double {
         guard (0...17).contains(channel) else { throw ScarlettError.invalidArgument("mixer channel must be 0..17") }
         guard let idx = bus.matrixIndex else { return -.infinity }
-        let r = try read(.gain(channel: channel, bus: idx))
-        // gainBytes packs the dB value as a signed Int8 in the high byte.
-        return Double(Int8(bitPattern: r[1]))
+        return try levelDb(read(.gain(channel: channel, bus: idx)))
     }
 
     // ---- Hardware monitor section (18i20) ----------------------------------

@@ -125,6 +125,8 @@ final class MixerState {
     var peaks: PeakReading = .empty
     /// The highest since the last clear.
     var peaksMax: PeakReading = .empty
+    /// The same for what each output played, after its fader.
+    var outputPeaks: [UInt16: Double] = [:]
     /// The last meter read failed.
     var metersStale = false
 

@@ -48,8 +48,7 @@ extension MixerState {
     private func readMeters(_ device: ScarlettDevice) {
         do {
             let reading = try device.readPeaks()
-            peaks = reading
-            peaksMax = reading.combined(with: peaksMax, using: max)
+            show(reading)
             if metersStale { logEvent(.info, "USB", "Meters are back") }
             metersStale = false
         } catch {
@@ -61,8 +60,26 @@ extension MixerState {
         }
     }
 
-    func clearMaxPeaks() { peaksMax = .empty }
+    /// Put a reading on the meters and hold its peaks.  Those of the outputs
+    /// are held as they were played: moving a fader later doesn't move them.
+    func show(_ reading: PeakReading) {
+        peaks = reading
+        peaksMax = reading.combined(with: peaksMax, using: max)
+        for output in profile.physicalOutputs {
+            let level = outputLevel(output.wValue, in: reading)
+            if level > outputPeak(output.wValue) { outputPeaks[output.wValue] = level }
+        }
+    }
+
+    func outputPeak(_ output: UInt16) -> Double { outputPeaks[output] ?? -.infinity }
+
+    func clearMaxPeaks() { (peaksMax, outputPeaks) = (.empty, [:]) }
     func clearMaxPeak(_ source: MixBus) { peaksMax.clear(source, profile: profile) }
+    /// Also whether its source clipped.
+    func clearOutputPeak(_ output: UInt16) {
+        outputPeaks[output] = nil
+        clearMaxPeak(setup?.outputs[output] ?? .off)
+    }
 }
 
 private extension PeakReading {

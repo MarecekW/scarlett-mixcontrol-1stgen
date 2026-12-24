@@ -35,13 +35,11 @@ struct RoutingPage: View {
 
     private var usbInputs: some View {
         let inputs = 0..<state.visibleUSBInputCount
-        let changed = inputs.filter(state.isUSBInputChanged).count
         return VStack(spacing: 7) {
-            heading("USB inputs", "What your DAW records on each input") {
-                if changed > 0 { Text("\(changed) changed").foregroundStyle(Palette.solo.color) }
-                if changed > 0 || inputs.contains(where: { state.usbInputs[$0] == nil }) {
+            heading("DAW inputs", "What your DAW records on each input") {
+                if inputs.contains(where: { state.usbInputs[$0] != state.profile.defaultCaptureSources[$0] }) {
                     Button("Reset") { state.resetUSBInputs() }.buttonStyle(BarButtonStyle())
-                        .help("Back to what the interface has at first")
+                        .help("Back to Focusrite's standard sources")
                 }
             }
             .frame(minHeight: 23)
@@ -57,16 +55,13 @@ struct RoutingPage: View {
             Text("\(input + 1)").fontWeight(.semibold).foregroundStyle(.white)
                 .frame(width: 28).frame(maxHeight: .infinity)
                 .background(Palette.plate(color).color)
-            SourceMenu(title: setup.titleWithName(of: source), label: "Source of USB input \(input + 1)",
+            SourceMenu(title: setup.titleWithName(of: source), label: "Source of DAW input \(input + 1)",
                        fill: Palette.routeField(color), showsArrow: true) {
                 SingleSourceItems(setup: setup, profile: state.profile, current: source) {
                     state.userSetCaptureRoute(channel: input, to: $0)
                 }
             }
             .frame(height: 21)
-            .overlay {
-                if state.isUSBInputChanged(input) { RoundedRectangle(cornerRadius: 2).strokeBorder(Palette.solo.color) }
-            }
             SourceListMeter(state: state, sources: [source ?? .off]).frame(width: 26)
         }
         .padding(.trailing, 7)

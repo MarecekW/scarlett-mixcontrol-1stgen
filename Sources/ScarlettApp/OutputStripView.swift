@@ -133,7 +133,7 @@ private struct OutputMeters: View {
         HStack(spacing: 1) {
             ForEach(pair.outputs, id: \.wValue) { output in
                 LevelMeter(db: state.outputLevel(output.wValue, in: state.peaks),
-                           peak: state.outputLevel(output.wValue, in: state.peaksMax), scale: .output)
+                           peak: state.outputPeak(output.wValue), scale: .output)
                     .frame(width: 6)
             }
         }
@@ -147,10 +147,10 @@ private struct OutputPeak: View {
     let pair: MixerState.OutputPair
 
     var body: some View {
-        let peaks = pair.outputs.map { state.outputLevel($0.wValue, in: state.peaksMax) }
+        let peaks = pair.outputs.map { state.outputPeak($0.wValue) }
         let isClipped = pair.outputs.contains { state.sourceLevel(ofOutput: $0.wValue, in: state.peaksMax) >= LevelText.clip }
         PeakField(peak: peaks.max() ?? -.infinity, isClipped: isClipped) {
-            pair.outputs.forEach { state.clearMaxPeak(state.setup?.outputs[$0.wValue] ?? .off) }
+            pair.outputs.forEach { state.clearOutputPeak($0.wValue) }
         }
     }
 }

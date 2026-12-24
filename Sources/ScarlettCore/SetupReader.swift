@@ -35,7 +35,7 @@ extension ScarlettDevice {
         if routing == nil { for output in outputs { image[.output(output)] = nil } }
         return InterfaceReading(
             sources: sources.map { profile.signalSource(fromWireByte: $0!) },
-            gains: levels.map { $0.map { Double(Int8(bitPattern: $0![1])) } },
+            gains: levels.map { $0.map { levelDb($0!) } },
             outputs: routing.map { Dictionary(uniqueKeysWithValues: zip(outputs, $0)) } ?? [:],
             image: image)
     }

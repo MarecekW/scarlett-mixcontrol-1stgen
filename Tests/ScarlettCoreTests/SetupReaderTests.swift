@@ -69,7 +69,7 @@ final class SetupReaderTests: XCTestCase {
         for (control, bytes) in result.image(for: profile) {
             guard let read = reading.image[control] else { continue }
             if case .gain = control {
-                XCTAssertEqual(Int(Int8(bitPattern: bytes[1])), Int(Int8(bitPattern: read[1])), accuracy: 1, "\(control)")
+                XCTAssertEqual(levelDb(bytes), levelDb(read), accuracy: 0.01, "\(control)")
             } else {
                 XCTAssertEqual(bytes, read, "\(control)")
             }

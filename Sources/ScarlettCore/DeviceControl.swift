@@ -32,9 +32,8 @@ public enum DeviceControl: Hashable, Sendable {
     /// level; nil for routing.
     func loudness(_ bytes: [UInt8]) -> Int? {
         switch self {
-        case .gain:        return Int(Int8(bitPattern: bytes[1]))
-        case .outputLevel: return Int(Int16(bitPattern: UInt16(bytes[0]) | UInt16(bytes[1]) << 8))
-        case .outputMute:  return bytes[0] == 0 ? 1 : 0
+        case .gain, .outputLevel: return Int(Int16(bitPattern: UInt16(bytes[0]) | UInt16(bytes[1]) << 8))
+        case .outputMute: return bytes[0] == 0 ? 1 : 0
         case .source, .output, .usbInput: return nil
         }
     }

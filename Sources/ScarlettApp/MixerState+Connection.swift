@@ -57,7 +57,8 @@ extension MixerState {
         pairAttens = [:]
         outputMutes = [:]
         masterMuted = false
-        (peaks, peaksMax, metersStale) = (.empty, .empty, false)
+        (peaks, metersStale) = (.empty, false)
+        clearMaxPeaks()
         shownChannels = store.shownChannels(for: profile)
         pinnedChannels = store.pinnedChannels(for: profile)
         visiblePairLabels = store.visibleOutputs(for: profile)

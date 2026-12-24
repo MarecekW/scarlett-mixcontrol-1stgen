@@ -101,7 +101,7 @@ extension MixerState {
             if let mute = image[.outputMute(output)] { outputMutes[output] = mute[0] != 0 }
         }
         for group in menuBarEligibleGroups {
-            let levels = group.outputs.compactMap { image[.outputLevel($0.wValue)].map(attenuationDb) }
+            let levels = group.outputs.compactMap { image[.outputLevel($0.wValue)].map(levelDb) }
             guard let left = group.outputs.first?.wValue, levels.count == group.outputs.count else { continue }
             pairAttens[left] = levels.reduce(0, +) / Double(levels.count)
         }
@@ -158,7 +158,7 @@ extension MixerState {
         let outputs = physicalOutputGroups.filter { group in
             group.label != pair?.label && group.outputs.contains { plays(setup.outputs[$0.wValue]) }
         }
-        return outputs.map(\.label) + usbInputs.filter { plays($0.value) }.keys.sorted().map { "USB \($0 + 1)" }
+        return outputs.map(\.label) + usbInputs.filter { plays($0.value) }.keys.sorted().map { "DAW input \($0 + 1)" }
     }
 
     // MARK: - 18i20 front panel

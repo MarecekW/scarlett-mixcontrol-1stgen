@@ -23,11 +23,6 @@ extension MixerState {
 
     // MARK: - USB inputs (0-based)
 
-    /// Whether the Mac records something else than at first.
-    func isUSBInputChanged(_ input: Int) -> Bool {
-        usbInputs[input].map { $0 != profile.defaultCaptureSources[input] } ?? false
-    }
-
     /// Choose what the Mac records on a USB input.
     func userSetCaptureRoute(channel: Int, to source: MixBus) { setUSBInputs([channel: source]) }
 

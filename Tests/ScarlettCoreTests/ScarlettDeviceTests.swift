@@ -41,4 +41,16 @@ final class ScarlettDeviceTests: XCTestCase {
             }
         }
     }
+
+    func testLevelsKeepTheirTenths() {
+        for db in [6, 0.5, 0, -0.1, -9.5, -40.3, -127.9] { XCTAssertEqual(levelDb(gainBytes(db: db)), db, accuracy: 0.002) }
+        XCTAssertEqual(gainBytes(db: -9.5), [0x80, 0xF6])
+        XCTAssertEqual([gainBytes(db: -128), gainBytes(db: -.infinity)], [[0, 0x80], [0, 0x80]])
+        XCTAssertEqual([gainBytes(db: 9), attenuationBytes(db: 3)], [[0, 6], [0, 0]])
+    }
+
+    func testDownloadPages() {
+        XCTAssertEqual(DeviceProfile.scarlett18i8.downloadPage.lastPathComponent, "scarlett-18i8-1st-gen")
+        XCTAssertEqual(DeviceProfile.all.filter { $0.latestFirmware == 608 }.map(\.modelName).sorted(), ["Scarlett 18i6", "Scarlett 8i6"])
+    }
 }

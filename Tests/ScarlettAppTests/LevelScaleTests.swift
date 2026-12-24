@@ -5,7 +5,7 @@ import ScarlettCore
 final class LevelScaleTests: XCTestCase {
     func testPositionsAndLevelsAgree() {
         for scale in [LevelScale.channel, .output] {
-            for db in stride(from: -60, through: scale.maxDb, by: scale.resolution) {
+            for db in stride(from: -60, through: scale.maxDb, by: 0.1) {
                 XCTAssertEqual(scale.db(at: scale.position(of: db)), db, accuracy: 0.001)
             }
             XCTAssertEqual(scale.db(at: 0), MixGain.floorDb)
@@ -18,8 +18,7 @@ final class LevelScaleTests: XCTestCase {
         let off = MixGain.floorDb, scale = LevelScale.channel
         XCTAssertEqual([-59, -60, off].map { scale.stepped($0, -1) }, [-60, off, off])
         XCTAssertEqual([off, -60, 6].map { scale.stepped($0, 1) }, [-60, -59, 6])
-        XCTAssertEqual(scale.stepped(-6, 1, isFine: true), -5)   // the matrix only takes whole dB
-        XCTAssertEqual(LevelScale.output.stepped(-6, 1, isFine: true), -5.9)
+        XCTAssertEqual(scale.stepped(-6, 1, isFine: true), -5.9)
     }
 
     func testText() {

@@ -8,25 +8,22 @@ struct LevelScale: Equatable {
     private let points: [Point]
     /// Levels with a number beside the fader.
     let marks: [Double]
-    /// The smallest change the interface takes, in dB.
-    let resolution: Double
     /// Lower than this, steps go to off.
     static let lowest = -60.0
 
-    private init(_ points: [(Double, Double)], marks: [Double], resolution: Double) {
+    private init(_ points: [(Double, Double)], marks: [Double]) {
         self.points = points.map { Point(db: $0.0, position: $0.1) }
         self.marks = marks
-        self.resolution = resolution
     }
 
-    /// Channels: up to +6 dB, in the matrix's whole dB.
+    /// Channels: up to +6 dB.
     static let channel = LevelScale([(6, 1), (0, 0.84), (-6, 0.7), (-12, 0.57), (-18, 0.45), (-24, 0.35),
                                      (-36, 0.19), (-48, 0.09), (-60, 0.03), (MixGain.floorDb, 0)],
-                                    marks: [6, 0, -6, -12, -18, -24, -36, -60], resolution: 1)
+                                    marks: [6, 0, -6, -12, -18, -24, -36, -60])
     /// Outputs: 0 dB at the top.
     static let output = LevelScale([(0, 1), (-6, 0.84), (-12, 0.69), (-18, 0.55), (-24, 0.42), (-36, 0.23),
                                     (-48, 0.1), (-60, 0.03), (MixGain.floorDb, 0)],
-                                   marks: [0, -6, -12, -18, -24, -36, -60], resolution: 0.1)
+                                   marks: [0, -6, -12, -18, -24, -36, -60])
 
     var maxDb: Double { points[0].db }
 
@@ -39,7 +36,7 @@ struct LevelScale: Equatable {
         return 0
     }
 
-    /// To the nearest level the interface takes.
+    /// To a tenth of a dB.
     func db(at position: Double) -> Double {
         guard position > 0 else { return MixGain.floorDb }
         guard position < 1 else { return maxDb }
@@ -50,17 +47,16 @@ struct LevelScale: Equatable {
         return MixGain.floorDb
     }
 
-    /// Within the scale, to the nearest level the interface takes.
+    /// Within the scale, to a tenth of a dB.
     func clamped(_ db: Double) -> Double {
-        let steps = 1 / resolution
-        return min(max((db * steps).rounded() / steps, MixGain.floorDb), maxDb)
+        return min(max((db * 10).rounded() / 10, MixGain.floorDb), maxDb)
     }
 
-    /// One step up (1) or down (-1): 1 dB, or as little as possible.  Goes
+    /// One step up (1) or down (-1): 1 dB, or 0.1.  Goes
     /// between the lowest mark and off in one.
     func stepped(_ db: Double, _ direction: Double, isFine: Bool = false) -> Double {
         if db < Self.lowest { return direction > 0 ? Self.lowest : MixGain.floorDb }
-        let new = clamped(db + direction * (isFine ? resolution : 1))
+        let new = clamped(db + direction * (isFine ? 0.1 : 1))
         return new < Self.lowest ? MixGain.floorDb : new
     }
 }
