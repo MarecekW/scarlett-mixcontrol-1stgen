@@ -150,6 +150,13 @@ final class MainWindowTests: XCTestCase {
         XCTAssertEqual(AppController.shared.page, .mixer)
     }
 
+    func testClickingNewerFirmwareExplainsIt() {
+        show(.device)
+        XCTAssertNil(window.childWindows?.first)
+        click(point(245, 125))
+        XCTAssertNotNil(window.childWindows?.first)
+    }
+
     // MARK: - Input
 
     private func show(_ page: Page) {

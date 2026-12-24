@@ -121,15 +121,22 @@ private struct IdentityCard: View {
 @MainActor
 private struct FirmwareVersion: View {
     let state: MixerState
+    @State private var showsNote = false
 
     var body: some View {
         let version = state.isConnected ? state.firmware : nil
         Text(version.map(String.init) ?? (state.isConnected ? "Unknown" : "—")).textSelection(.enabled)
         if let version, version < state.profile.latestFirmware {
-            Text("\(String(state.profile.latestFirmware)) available \(Image(systemName: "info.circle"))")
-                .foregroundStyle(Palette.secondaryText.color)
-                .help("Optional. Your Scarlett works fine without it. It fixes problems with changing the clock source on "
-                      + "macOS 10.13 and later. Only Focusrite's old MixControl app can install it, and that needs an older Mac or a Windows PC.")
+            Button { showsNote = true } label: {
+                Text("\(String(state.profile.latestFirmware)) available \(Image(systemName: "info.circle"))")
+                    .foregroundStyle(Palette.secondaryText.color).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { showsNote = $0 }
+            .popover(isPresented: $showsNote, arrowEdge: .bottom) {
+                Text("An update is available through Focusrite's original MixControl app.")
+                    .font(.system(size: 12)).fixedSize().padding(10)
+            }
         }
     }
 }
