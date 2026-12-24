@@ -205,22 +205,20 @@ private struct StatusMessage: View {
         switch state.connection {
         case .connected where state.showFirstLaunchPrompt:
             return ("Set up your \(state.profile.modelName)?",
-                    "This Scarlett can't tell the app how its mixer is set. Start from the standard setup, or leave the "
-                    + "interface as it is. It keeps sounding the same until you set it up.")
+                    "The app can't read this Scarlett's current mix. Start from the standard setup, or leave it as it is.")
         case .connected:
             return ("Nothing is set up yet",
-                    "The interface still sounds as it did. To use the mixer, start from the standard setup.")
+                    "Start from the standard setup to use the mixer.")
         case .waiting:
-            return ("Waiting for a Scarlett", "Connect a 1st-generation Scarlett \(models). It's found by itself.")
+            return ("Waiting for a Scarlett", "Connect a 1st-generation Scarlett \(models).")
         case .disconnected(let reason):
-            return ("The Scarlett isn't connected", "\(reason). The app keeps trying to connect.")
+            return ("The Scarlett isn't connected", "\(reason).")
         case .unsupported(let profile):
             return ("\(profile.displayName) isn't supported yet",
                     "This version controls the 1st-generation \(models).")
         case .noSoftwareMixer(let name):
             return ("The \(name) has no software mixer",
-                    "There's nothing to control over USB. Use its Direct Monitor switch and knobs. "
-                    + "macOS plays and records through it as usual.")
+                    "Use its Direct Monitor switch and knobs.")
         }
     }
 }

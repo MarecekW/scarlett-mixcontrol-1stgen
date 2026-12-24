@@ -217,14 +217,12 @@ private struct StoredSettingsCard: View {
         .confirmationDialog("Save to the interface?", isPresented: $asksToSave) {
             Button("Save", action: save)
         } message: {
-            Text("The interface starts up with these settings from then on, instead of those stored in it now. "
-                 + "Its memory wears a little with every save, so there's no need to save each change.\(warning)")
+            Text("The interface will start up with these settings. Its memory wears a little with every save.\(warning)")
         }
         .confirmationDialog("Load from the interface?", isPresented: $asksToLoad) {
             Button("Load", action: load)
         } message: {
-            Text("What other software or a restart changed is read again. If this model can report its mixer and "
-                 + "routing, they replace the ones here. You can't undo this.")
+            Text("Settings the interface can report replace the ones here. You can't undo this.")
         }
         .onChange(of: state.connection) { result = nil }
         .confirmationDialog("Reset routing and mixer?", isPresented: $asksToReset) {
@@ -282,7 +280,6 @@ private struct ConnectionCard: View {
                 CardRow("Mixer control", "This app (endpoint 0)")
                 CardRow("Last error", state.deviceEvents.first { $0.severity == .error }?.message ?? "None")
             }
-            CardNote("No Focusrite driver is needed. macOS handles audio and MIDI, and this app only controls the mixer.").underRows
         }
     }
 }
@@ -306,8 +303,7 @@ private struct CompatibilityCard: View {
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            CardNote("Green is confirmed on hardware. A yellow ring is beta and needs an owner to confirm it. "
-                     + "2nd, 3rd and 4th Gen Scarletts and Saffire interfaces work differently and aren't supported.").underRows
+            CardNote("Green is confirmed, yellow is beta. Only 1st Gen is supported.").underRows
         }
     }
 }
