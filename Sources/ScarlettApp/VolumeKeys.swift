@@ -45,7 +45,8 @@ final class VolumeKeys {
     }
 
     func handle(_ event: NSEvent) {
-        guard let press = VolumeKeyPress(event), event.timestamp != lastEvent else { return }
+        // Both monitors may get the same key.
+        guard let press = VolumeKeyPress(event), event.timestamp > lastEvent else { return }
         lastEvent = event.timestamp
         guard ProcessInfo.processInfo.systemUptime - event.timestamp < Self.maxAge, state.usesVolumeKeys else { return }
         state.press(press)

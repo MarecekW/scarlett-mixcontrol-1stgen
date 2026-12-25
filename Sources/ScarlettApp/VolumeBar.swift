@@ -30,7 +30,9 @@ struct VolumeBar: View {
                 .padding(.bottom, 3)
                 HStack(spacing: 7) {
                     Text(pair.label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.white.color)
-                    if state.isMonitor(pair), state.isMonitorDimmed { dimTag }
+                    if state.isMonitor(pair), state.isMonitorDimmed {
+                        TagButton(title: "DIM", help: "", label: pair.label, isOn: true) {}.frame(width: 28, height: 15)
+                    }
                     Spacer()
                     Text(state.masterMuted ? "All muted" : isMuted ? "Muted" : "\(LevelText.fader(db)) dB")
                         .font(.system(size: 13, weight: .medium).monospacedDigit())
@@ -51,13 +53,6 @@ struct VolumeBar: View {
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 24, style: .continuous) }
-
-    private var dimTag: some View {
-        Text("DIM").font(.system(size: 9, weight: .semibold)).tracking(-0.2)
-            .foregroundStyle(Palette.onLight.color)
-            .padding(.horizontal, 5).frame(height: 15)
-            .background(Palette.tag.color, in: RoundedRectangle(cornerRadius: 2))
-    }
 
     private func bar(_ position: Double, isMuted: Bool) -> some View {
         GeometryReader { space in
@@ -158,10 +153,15 @@ final class VolumeBarPanel {
     private func place(over macBar: CGRect?) {
         let screens = NSScreen.screens
         guard let first = screens.first else { return }
-        let bar = macBar.map { CGRect(x: $0.minX, y: first.frame.maxY - $0.maxY, width: $0.width, height: $0.height) }
+        let bar = macBar.map { Self.flipped($0, firstScreen: first.frame) }
         guard let screen = bar.flatMap({ bar in screens.first { $0.frame.contains(CGPoint(x: bar.midX, y: bar.midY)) } })
                 ?? NSScreen.main else { return }
         panel.setFrameOrigin(Self.origin(over: bar, screen: screen.frame, visible: screen.visibleFrame))
+    }
+
+    /// AppKit counts from the bottom left of the first screen.
+    static func flipped(_ rect: CGRect, firstScreen: CGRect) -> CGRect {
+        CGRect(x: rect.minX, y: firstScreen.maxY - rect.maxY, width: rect.width, height: rect.height)
     }
 
     /// macOS's bar starts 11 points below the top of its window, which is at

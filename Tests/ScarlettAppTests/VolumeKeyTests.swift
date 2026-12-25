@@ -203,14 +203,14 @@ final class VolumeKeyTests: XCTestCase {
         state.soundOutput = .init(name: "Scarlett 18i8 USB", isUSB: true, hasVolume: false)
         keys.handle(event(NX_KEYTYPE_SOUND_UP, at: now - 2))
         XCTAssertEqual(state.pairAtten(leftWValue: 0), -12)
-        let press = event(NX_KEYTYPE_SOUND_UP, at: now)
-        keys.handle(press)
-        keys.handle(press)
-        XCTAssertEqual(state.pairAtten(leftWValue: 0), next)
+        // Two keys, each from both monitors.
+        for time in [now, now + 0.01, now, now + 0.01] { keys.handle(event(NX_KEYTYPE_SOUND_UP, at: time)) }
+        let level = LevelScale.output.stepped(next, 1, of: 16)
+        XCTAssertEqual(state.pairAtten(leftWValue: 0), level)
         state.soundOutput = nil
-        keys.handle(event(NX_KEYTYPE_SOUND_UP, at: now + 0.01))
-        XCTAssertEqual(state.pairAtten(leftWValue: 0), next)
-        XCTAssertEqual(shown, 1)
+        keys.handle(event(NX_KEYTYPE_SOUND_UP, at: now + 0.02))
+        XCTAssertEqual(state.pairAtten(leftWValue: 0), level)
+        XCTAssertEqual(shown, 2)
     }
 
     func testItListensOnlyWhileTheKeysAreOurs() async throws {
@@ -233,7 +233,8 @@ final class VolumeKeyTests: XCTestCase {
     func testOurBarCoversTheMacs() {
         let screen = CGRect(x: -998, y: 1117, width: 3440, height: 1440)
         let visible = CGRect(x: -998, y: 1117, width: 3440, height: 1410)
-        let window = CGRect(x: 2095, y: 2527 - 151, width: 367, height: 151)
+        let window = VolumeBarPanel.flipped(CGRect(x: 2095, y: -1410, width: 367, height: 151),
+                                            firstScreen: CGRect(x: 0, y: 0, width: 1728, height: 1117))
         let macBar = CGRect(x: 2125, y: 2527 - 11 - 64, width: 307, height: 64)
         for found in [window, nil] {
             let ours = CGRect(origin: VolumeBarPanel.origin(over: found, screen: screen, visible: visible), size: VolumeBar.size)
