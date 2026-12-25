@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import ScarlettCore
 import ScarlettTestSupport
@@ -134,5 +135,91 @@ final class VolumeKeyTests: XCTestCase {
         rig.defaults.set("S/PDIF", forKey: "scarlett.volumeKeyOutput.v1.\(rig.profile.productID)")
         rig.relaunch()
         XCTAssertEqual(rig.state.volumeKeyPair?.label, "Monitor")
+    }
+
+    // MARK: - Which presses are ours
+
+    func testKeysAreOursOnlyWhileTheMacPlaysThroughTheScarlett() {
+        let state = connected().state
+        let scarlett = SoundOutput(name: "Scarlett 18i8 USB", isUSB: true, hasVolume: false)
+        state.soundOutput = scarlett
+        XCTAssertFalse(state.usesVolumeKeys)
+        state.volumeKeysEnabled = true
+        XCTAssertTrue(state.usesVolumeKeys)
+
+        let others: [SoundOutput?] = [
+            nil, .init(name: "MacBook Pro Speakers", isUSB: false, hasVolume: true),
+            .init(name: "Scarlett 18i8 + Speakers", isUSB: false, hasVolume: false),
+            .init(name: "Scarlett 18i8 USB", isUSB: true, hasVolume: true),
+            .init(name: "Scarlett 8i6 USB", isUSB: true, hasVolume: false),
+        ]
+        for output in others {
+            state.soundOutput = output
+            XCTAssertFalse(state.usesVolumeKeys, "\(String(describing: output))")
+        }
+
+        state.soundOutput = scarlett
+        state.pairAttens[0] = nil
+        XCTAssertFalse(state.usesVolumeKeys)
+        state.pairAttens[0] = -10
+        state.disconnect(.waiting)
+        XCTAssertFalse(state.usesVolumeKeys)
+    }
+
+    func testABuildThatOnlyReadsLeavesTheKeysAlone() {
+        let rig = TestRig(.scarlett18i8, reads: .real, writesAllowed: false)
+        rig.connect()
+        rig.state.volumeKeysEnabled = true
+        rig.state.soundOutput = .init(name: "Scarlett 18i8 USB", isUSB: true, hasVolume: false)
+        XCTAssertFalse(rig.state.usesVolumeKeys)
+    }
+
+    private func event(_ code: Int32, isDown: Bool = true, isRepeat: Bool = false,
+                       _ modifiers: NSEvent.ModifierFlags = [], subtype: Int32 = NX_SUBTYPE_AUX_CONTROL_BUTTONS,
+                       at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> NSEvent {
+        let data = Int(code) << 16 | Int(isDown ? NX_KEYDOWN : NX_KEYUP) << 8 | (isRepeat ? 1 : 0)
+        return NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: modifiers, timestamp: time,
+                                  windowNumber: 0, context: nil, subtype: Int16(subtype), data1: data, data2: -1)!
+    }
+
+    func testReadingKeys() {
+        let up = NX_KEYTYPE_SOUND_UP
+        XCTAssertEqual(VolumeKeyPress(event(up)), .init(key: .up))
+        XCTAssertEqual(VolumeKeyPress(event(NX_KEYTYPE_SOUND_DOWN, isRepeat: true)), .init(key: .down, isRepeat: true))
+        XCTAssertEqual(VolumeKeyPress(event(NX_KEYTYPE_MUTE, .command)), .init(key: .mute))
+        XCTAssertEqual(VolumeKeyPress(event(up, [.shift, .option])), .init(key: .up, isFine: true))
+        XCTAssertEqual(VolumeKeyPress(event(up, [.shift, .capsLock])), .init(key: .up))
+        for other in [event(up, .option), event(up, [.option, .capsLock]), event(up, isDown: false),
+                      event(NX_KEYTYPE_PLAY), event(up, subtype: NX_SUBTYPE_AUX_MOUSE_BUTTONS)] {
+            XCTAssertNil(VolumeKeyPress(other))
+        }
+    }
+
+    func testEachPressCountsOnceAndOldOnesDont() {
+        let state = connected().state, keys = VolumeKeys(state: state), now = ProcessInfo.processInfo.systemUptime
+        state.volumeKeysEnabled = true
+        state.soundOutput = .init(name: "Scarlett 18i8 USB", isUSB: true, hasVolume: false)
+        keys.handle(event(NX_KEYTYPE_SOUND_UP, at: now - 2))
+        XCTAssertEqual(state.pairAtten(leftWValue: 0), -12)
+        let press = event(NX_KEYTYPE_SOUND_UP, at: now)
+        keys.handle(press)
+        keys.handle(press)
+        XCTAssertEqual(state.pairAtten(leftWValue: 0), next)
+        state.soundOutput = nil
+        keys.handle(event(NX_KEYTYPE_SOUND_UP, at: now + 0.01))
+        XCTAssertEqual(state.pairAtten(leftWValue: 0), next)
+    }
+
+    func testItListensOnlyWhileTheKeysAreOurs() async throws {
+        let state = connected().state, keys = VolumeKeys(state: state)
+        state.soundOutput = .init(name: "Scarlett 18i8 USB", isUSB: true, hasVolume: false)
+        for isOn in [true, false, true] {
+            state.volumeKeysEnabled = isOn
+            for _ in 0..<100 where keys.isListening != isOn { try await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertEqual(keys.isListening, isOn)
+        }
+        state.disconnect(.waiting)
+        for _ in 0..<100 where keys.isListening { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertFalse(keys.isListening)
     }
 }
