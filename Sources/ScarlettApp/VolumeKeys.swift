@@ -5,6 +5,7 @@ import AppKit
 @MainActor
 final class VolumeKeys {
     private unowned let state: MixerState
+    private let onPress: () -> Void
     private var monitors: [Any] = []
     var isListening: Bool { !monitors.isEmpty }
     private var lastEvent: TimeInterval = 0
@@ -12,8 +13,9 @@ final class VolumeKeys {
     /// once, they would make the level jump.
     static let maxAge: TimeInterval = 0.3
 
-    init(state: MixerState) {
+    init(state: MixerState, onPress: @escaping () -> Void) {
         self.state = state
+        self.onPress = onPress
         let readOutput: @MainActor () -> Void = { [weak state] in
             state?.soundOutput = AudioDevice.defaultOutput.map {
                 SoundOutput(name: $0.name ?? "", isUSB: $0.isUSB, hasVolume: $0.hasVolume)
@@ -47,6 +49,7 @@ final class VolumeKeys {
         lastEvent = event.timestamp
         guard ProcessInfo.processInfo.systemUptime - event.timestamp < Self.maxAge, state.usesVolumeKeys else { return }
         state.press(press)
+        onPress()
     }
 }
 

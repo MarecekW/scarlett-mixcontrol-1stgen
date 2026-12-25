@@ -196,7 +196,9 @@ final class VolumeKeyTests: XCTestCase {
     }
 
     func testEachPressCountsOnceAndOldOnesDont() {
-        let state = connected().state, keys = VolumeKeys(state: state), now = ProcessInfo.processInfo.systemUptime
+        let state = connected().state, now = ProcessInfo.processInfo.systemUptime
+        var shown = 0
+        let keys = VolumeKeys(state: state) { shown += 1 }
         state.volumeKeysEnabled = true
         state.soundOutput = .init(name: "Scarlett 18i8 USB", isUSB: true, hasVolume: false)
         keys.handle(event(NX_KEYTYPE_SOUND_UP, at: now - 2))
@@ -208,10 +210,11 @@ final class VolumeKeyTests: XCTestCase {
         state.soundOutput = nil
         keys.handle(event(NX_KEYTYPE_SOUND_UP, at: now + 0.01))
         XCTAssertEqual(state.pairAtten(leftWValue: 0), next)
+        XCTAssertEqual(shown, 1)
     }
 
     func testItListensOnlyWhileTheKeysAreOurs() async throws {
-        let state = connected().state, keys = VolumeKeys(state: state)
+        let state = connected().state, keys = VolumeKeys(state: state) {}
         state.soundOutput = .init(name: "Scarlett 18i8 USB", isUSB: true, hasVolume: false)
         for isOn in [true, false, true] {
             state.volumeKeysEnabled = isOn
@@ -221,5 +224,21 @@ final class VolumeKeyTests: XCTestCase {
         state.disconnect(.waiting)
         for _ in 0..<100 where keys.isListening { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertFalse(keys.isListening)
+    }
+
+    // MARK: - The bar
+
+    /// Measured on macOS 27.3: macOS's bar is 307 x 64 points, 11 below the
+    /// top of its window, which is 367 x 151.
+    func testOurBarCoversTheMacs() {
+        let screen = CGRect(x: -998, y: 1117, width: 3440, height: 1440)
+        let visible = CGRect(x: -998, y: 1117, width: 3440, height: 1410)
+        let window = CGRect(x: 2095, y: 2527 - 151, width: 367, height: 151)
+        let macBar = CGRect(x: 2125, y: 2527 - 11 - 64, width: 307, height: 64)
+        for found in [window, nil] {
+            let ours = CGRect(origin: VolumeBarPanel.origin(over: found, screen: screen, visible: visible), size: VolumeBar.size)
+            XCTAssertTrue(ours.contains(macBar.insetBy(dx: -5, dy: -5)))
+            XCTAssertTrue(visible.contains(ours))
+        }
     }
 }

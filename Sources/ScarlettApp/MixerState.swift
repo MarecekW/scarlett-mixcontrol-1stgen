@@ -167,7 +167,7 @@ final class MixerState {
         if saved.skipped > 0 { logEvent(.warning, "Presets", "\(saved.skipped) saved presets can't be read and aren't shown") }
         guard autoConnect else { return }
         watchAudioDevices()
-        volumeKeys = VolumeKeys(state: self)
+        volumeKeys = VolumeKeys(state: self, onPress: VolumeBarPanel(state: self).show)
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.finishSending() }

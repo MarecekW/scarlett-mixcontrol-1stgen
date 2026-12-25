@@ -101,6 +101,18 @@ private struct GeneralSettings: View {
             } footer: {
                 Note(whereToFindIt)
             }
+            Section {
+                Toggle("Volume keys control the Scarlett", isOn: $state.volumeKeysEnabled)
+                if state.isConnected {
+                    Picker("Output", selection: Binding { state.volumeKeyPairLabel } set: { state.userSetVolumeKeyPair(label: $0) }) {
+                        ForEach(state.menuBarEligibleGroups, id: \.label) { Text($0.label) }
+                    }
+                    .disabled(!state.volumeKeysEnabled)
+                }
+            } footer: {
+                Note(state.isConnected ? "Works while the Scarlett is the Mac's sound output and this app is running."
+                                       : "Connect the Scarlett to choose its output.")
+            }
             if state.profile.hasHardwareMonitorControls {
                 Section {
                     Toggle("Front knob controls Monitor", isOn: $state.frontPanelControlsMonitor)
@@ -171,6 +183,9 @@ private struct ShortcutList: View {
         ("Window", [
             ("Undo, redo", "⌘Z, ⇧⌘Z"), ("Mixer, All mixes, Routing, Device", "⌘1 to ⌘4"),
             ("Save or open a snapshot", "⌘S, ⌘O"), ("Settings", "⌘,"),
+        ]),
+        ("Volume keys, if turned on in General", [
+            ("Finer steps", "⇧⌥ with volume up or down"),
         ]),
     ]
 

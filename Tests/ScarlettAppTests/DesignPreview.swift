@@ -54,6 +54,17 @@ final class DesignPreview: XCTestCase {
                        to: folder.appendingPathComponent("settings-\(section).png"))
         }
         AppController.shared.settingsSection = .general
+        let level = rig.state.pairAtten(leftWValue: 0)
+        for (name, change) in [("dim", {}), ("on", rig.state.userToggleDim),
+                               ("muted", { rig.state.press(.init(key: .mute)) }), ("all-muted", { rig.state.userSetMasterMute(true) }),
+                               ("off", { rig.state.userSetMasterMute(false); rig.state.press(.init(key: .mute))
+                                         rig.state.userSetPairAtten(leftWValue: 0, db: MixGain.floorDb) })] as [(String, () -> Void)] {
+            change()
+            try render(VolumeBar(state: rig.state, pair: try XCTUnwrap(rig.state.volumeKeyPair)), size: VolumeBar.size, isPlain: true,
+                       to: folder.appendingPathComponent("volume-\(name).png"))
+        }
+        rig.state.userToggleDim()
+        rig.state.userSetPairAtten(leftWValue: 0, db: level)
         AppController.shared.page = .mixer
         rig.state.edit { $0.splitMix(pair: 1); $0[2, 2].isSoloed = true }
         rig.state.setMono(true, mixPair: 0)
