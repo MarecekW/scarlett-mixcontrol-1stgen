@@ -39,7 +39,9 @@ struct VolumeBar: View {
                 .frame(height: 18)
                 bar(position, isMuted: isMuted)
                     .padding(.top, 4)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: position)
+                    // A held key repeats every 83 ms.  Longer than that and
+                    // even, so the bar glides instead of stopping at each step.
+                    .animation(reduceMotion ? nil : .linear(duration: 0.1), value: position)
             }
             .lineLimit(1)
         }
