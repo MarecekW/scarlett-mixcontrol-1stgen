@@ -228,6 +228,25 @@ final class VolumeKeyTests: XCTestCase {
 
     // MARK: - The bar
 
+    func testBadges() throws {
+        let state = connected().state, monitor = state.menuBarEligibleGroups[0], phones = state.menuBarEligibleGroups[1]
+        XCTAssertFalse(state.isMono(monitor))
+        XCTAssertNil(state.mutedSide(of: monitor))
+        guard case .stereoMix(let mixPair) = state.routeChoice(ofPair: monitor) else { return XCTFail("Not a mix") }
+        state.setMono(true, mixPair: mixPair)
+        XCTAssertTrue(state.isMono(monitor))
+        state.setRoute(.off, ofPair: monitor)
+        XCTAssertFalse(state.isMono(monitor))
+
+        state.userSetOutputMute(wValue: 0, muted: true)
+        XCTAssertEqual(state.mutedSide(of: monitor), "L")
+        XCTAssertNil(state.mutedSide(of: phones))
+        state.userSetOutputMute(wValue: 1, muted: true)
+        XCTAssertNil(state.mutedSide(of: monitor))
+        state.userSetOutputMute(wValue: 0, muted: false)
+        XCTAssertEqual(state.mutedSide(of: monitor), "R")
+    }
+
     /// Measured on macOS 27.3: macOS's bar is 307 x 64 points, 11 below the
     /// top of its window, which is 367 x 151.
     func testOurBarCoversTheMacs() {

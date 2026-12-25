@@ -30,9 +30,7 @@ struct VolumeBar: View {
                 .padding(.bottom, 3)
                 HStack(spacing: 7) {
                     Text(pair.label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.white.color)
-                    if state.isMonitor(pair), state.isMonitorDimmed {
-                        TagButton(title: "DIM", help: "", label: pair.label, isOn: true) {}.frame(width: 28, height: 15)
-                    }
+                    tags(isMuted: isMuted)
                     Spacer()
                     Text(state.masterMuted ? "All muted" : isMuted ? "Muted" : "\(LevelText.fader(db)) dB")
                         .font(.system(size: 13, weight: .medium).monospacedDigit())
@@ -50,6 +48,23 @@ struct VolumeBar: View {
         // Solid, or macOS's bar would show through.
         .background(Palette.list.color, in: shape)
         .overlay { shape.strokeBorder(.white.opacity(0.12)) }
+    }
+
+    /// As on the strip, but only those that are on.
+    private func tags(isMuted: Bool) -> some View {
+        HStack(spacing: 4) {
+            if state.isMonitor(pair), state.isMono(pair) {
+                TagButton(title: "MONO", help: "", label: pair.label, isOn: true) {}.frame(width: 38)
+            }
+            if state.isMonitor(pair), state.isMonitorDimmed {
+                TagButton(title: "DIM", help: "", label: pair.label, isOn: true) {}.frame(width: 28)
+            }
+            if !isMuted, let side = state.mutedSide(of: pair) {
+                TagButton(title: "M\(side)", help: "", label: pair.label, isOn: true, lit: Palette.mute, litText: Palette.white) {}
+                    .frame(width: 26)
+            }
+        }
+        .frame(height: 15)
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 24, style: .continuous) }

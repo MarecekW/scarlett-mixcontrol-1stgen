@@ -141,6 +141,7 @@ public struct PhysicalOutput: Sendable, Hashable, Identifiable {
     public let pairLabel: String
     /// True for the left side of its stereo pair.
     public let isLeft: Bool
+    public var side: String { isLeft ? "L" : "R" }
 
     public var id: UInt16 { wValue }
 }

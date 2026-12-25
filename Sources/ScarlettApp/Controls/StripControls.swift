@@ -84,13 +84,15 @@ struct TagButton: View {
     /// What it switches, for VoiceOver.
     let label: String
     let isOn: Bool
+    var lit = Palette.tag
+    var litText = Palette.onLight
     /// Given if it can't be used now, and why.
     var unavailable: String?
     let action: () -> Void
 
     var body: some View {
         Button(title, action: action)
-            .buttonStyle(StripButtonStyle(isOn: isOn, lit: Palette.tag, fontSize: 9))
+            .buttonStyle(StripButtonStyle(isOn: isOn, lit: lit, litText: litText, fontSize: 9))
             .tracking(-0.2)
             .clipShape(RoundedRectangle(cornerRadius: 2))
             .disabled(unavailable != nil)

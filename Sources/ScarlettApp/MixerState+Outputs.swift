@@ -38,6 +38,15 @@ extension MixerState {
     func outputMuted(_ output: UInt16) -> Bool { outputMutes[output] ?? false }
     /// Both sides are.
     func isMuted(_ pair: OutputPair) -> Bool { pair.outputs.allSatisfy { outputMuted($0.wValue) } }
+    /// "L" or "R" if only that side is.
+    func mutedSide(of pair: OutputPair) -> String? {
+        isMuted(pair) ? nil : pair.outputs.first { outputMuted($0.wValue) }?.side
+    }
+    /// It plays a stereo mix that's switched to mono.
+    func isMono(_ pair: OutputPair) -> Bool {
+        guard case .stereoMix(let mixPair) = routeChoice(ofPair: pair) else { return false }
+        return monoMixPairs.contains(mixPair)
+    }
     func isMonitor(_ pair: OutputPair) -> Bool { pair.outputs.first?.wValue == monitorPairLeftWValue }
     /// Muted by something other than its own buttons.
     func isMutedElsewhere(_ pair: OutputPair) -> Bool { masterMuted || (isMonitor(pair) && frontPanelMutes) }

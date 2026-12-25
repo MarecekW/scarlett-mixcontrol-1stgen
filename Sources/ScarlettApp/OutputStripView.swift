@@ -40,7 +40,7 @@ struct OutputStripView: View {
                     if isMonitor { dimButton }
                 } else {
                     ForEach(pair.outputs, id: \.wValue) { output in
-                        let isMuted = state.outputMuted(output.wValue), side = output.isLeft ? "L" : "R"
+                        let isMuted = state.outputMuted(output.wValue), side = output.side
                         MuteButton(title: "M\(side)", label: "\(pair.label) \(side)", isOn: isMuted, impliedBy: impliedBy) {
                             state.userSetOutputMute(wValue: output.wValue, muted: !isMuted)
                         }
@@ -102,7 +102,7 @@ struct OutputStripView: View {
     @ViewBuilder
     private func monoButton(_ choice: RouteChoice) -> some View {
         if case .stereoMix(let mixPair) = choice {
-            let isOn = state.monoMixPairs.contains(mixPair)
+            let isOn = state.isMono(pair)
             let others = state.listeners(toMix: mixPair * 2, except: pair)
             let also = others.isEmpty ? "" : " Also affects \(others.formatted(.list(type: .and)))."
             TagButton(title: "MONO", help: "Play \(setup.title(ofMix: mixPair * 2)) in mono.\(also)", label: pair.label,

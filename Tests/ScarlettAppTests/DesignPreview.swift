@@ -55,7 +55,9 @@ final class DesignPreview: XCTestCase {
         }
         AppController.shared.settingsSection = .general
         let level = rig.state.pairAtten(leftWValue: 0)
-        for (name, change) in [("dim", {}), ("on", rig.state.userToggleDim),
+        for (name, change) in [("badges", { rig.state.userSetOutputMute(wValue: 0, muted: true); rig.state.setMono(true, mixPair: 0) }),
+                               ("dim", { rig.state.userSetOutputMute(wValue: 0, muted: false); rig.state.setMono(false, mixPair: 0) }),
+                               ("on", rig.state.userToggleDim),
                                ("muted", { rig.state.press(.init(key: .mute)) }), ("all-muted", { rig.state.userSetMasterMute(true) }),
                                ("off", { rig.state.userSetMasterMute(false); rig.state.press(.init(key: .mute))
                                          rig.state.userSetPairAtten(leftWValue: 0, db: MixGain.floorDb) })] as [(String, () -> Void)] {
