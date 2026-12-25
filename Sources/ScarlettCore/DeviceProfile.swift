@@ -35,8 +35,6 @@ public struct DeviceProfile: Sendable, Equatable {
     public let modelName: String
     /// Full name shown to users ("Scarlett 8i6 (1st Gen)").
     public var displayName: String { "\(modelName) (1st Gen)" }
-    /// True for everything we've not personally validated on hardware.
-    public let isExperimental: Bool
 
     // ---- Matrix mixer dimensions --------------------------------------
     /// Number of matrix input channels (rows).  18 on every model so far.
@@ -184,7 +182,6 @@ extension DeviceProfile {
         productID: 0x8002,
         internalName: "USB14Tracker",
         modelName: "Scarlett 8i6",
-        isExperimental: false,
         matrixInputCount: 18,
         mixBusCount: 6,
         sources: [
@@ -226,7 +223,7 @@ extension DeviceProfile {
         controlledOutputCount: 4
     )
 
-    // ---- Scarlett 18i6 1st gen (USB26Tracker) — EXPERIMENTAL ----------
+    // ---- Scarlett 18i6 1st gen (USB26Tracker) — SUPPORTED ------------
     //
     // 8 analog inputs, 2 S/PDIF, 8 ADAT, 6 DAW.  Matrix is 18 × 6.
     // Routing destinations: Monitor + Phones + S/PDIF (6 outputs).
@@ -234,7 +231,6 @@ extension DeviceProfile {
         productID: 0x8004,
         internalName: "USB26Tracker",
         modelName: "Scarlett 18i6",
-        isExperimental: true,
         matrixInputCount: 18,
         mixBusCount: 6,
         sources: [
@@ -304,7 +300,6 @@ extension DeviceProfile {
         productID: 0x8014,
         internalName: "USB24Tracker",
         modelName: "Scarlett 18i8",
-        isExperimental: false,
         matrixInputCount: 18,
         mixBusCount: 8,
         sources: [
@@ -384,7 +379,6 @@ extension DeviceProfile {
         productID: 0x8012,
         internalName: "Saffire6i6",
         modelName: "Scarlett 6i6",
-        isExperimental: false,
         matrixInputCount: 18,
         mixBusCount: 8,
         sources: [
@@ -453,8 +447,6 @@ extension DeviceProfile {
         productID: 0x800c,
         internalName: "Saffire18i20",
         modelName: "Scarlett 18i20",
-        isExperimental: false,   // confirmed on hardware: routing, matrix,
-                                 // meters, output stages, hw monitor section
         matrixInputCount: 18,
         mixBusCount: 8,
         sources: [
