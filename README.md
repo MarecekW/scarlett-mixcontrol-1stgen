@@ -50,6 +50,7 @@ for the <strong>1st-generation Scarlett 8i6, 6i6, 18i6, 18i8 and 18i20</strong>.
 | 📁  | **Presets and snapshots** — saved in the app, or as `.scmx` files                            |
 | 💾  | **Save to interface** — it then starts up with your mix, also without a computer            |
 | 🔊  | **Menu bar panel** — a small mixer one click away                                           |
+| ⌨️  | **Volume keys** — the Mac's volume keys control the output you choose                       |
 
 <br/>
 
@@ -80,6 +81,18 @@ The app can add a panel to the macOS menu bar with your pinned channels and the 
 
 <div align="center">
   <img src="docs/screenshots/scr-mixcontrol-cc.png" alt="Menu bar panel with pinned channels and outputs" width="480" />
+</div>
+
+<br/>
+
+## ⌨️ Volume keys
+
+macOS can't change the Scarlett's volume, so the volume keys do nothing while it's your sound output. The app can make them control one output of your choice, with its own volume bar. Turn it on in **Settings → General**. With headphones or the Mac's speakers, the keys work as usual.
+
+If nothing happens, another app may be using the volume keys. In BetterDisplay, turn off "Listen to native audio keys".
+
+<div align="center">
+  <img src="docs/screenshots/scr-mixcontrol-volume.png" alt="The volume bar: Monitor of a Scarlett 18i8 at −12 dB" width="340" />
 </div>
 
 <br/>
