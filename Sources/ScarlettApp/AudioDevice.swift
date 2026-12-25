@@ -1,13 +1,30 @@
+import AudioToolbox
 import CoreAudio
 import Foundation
 
-/// The Scarlett as macOS sees it: a Core Audio device.
+/// A Core Audio device: the Scarlett as macOS sees it, or whatever the Mac plays through.
 struct AudioDevice {
     let id: AudioDeviceID
 
     /// The device whose name has this in it, e.g. "Scarlett 18i8".
     static func named(_ name: String) -> AudioDevice? {
-        ids.first { Self.name(of: $0)?.contains(name) == true }.map(AudioDevice.init)
+        ids.map(AudioDevice.init).first { $0.name?.contains(name) == true }
+    }
+
+    /// Where the Mac plays sound.
+    static var defaultOutput: AudioDevice? {
+        number(kAudioHardwarePropertyDefaultOutputDevice, of: AudioObjectID(kAudioObjectSystemObject))
+            .flatMap { $0 == kAudioObjectUnknown ? nil : AudioDevice(id: $0) }
+    }
+
+    /// A device of its own, not one that macOS made up of several.
+    var isUSB: Bool { Self.number(kAudioDevicePropertyTransportType, of: id) == kAudioDeviceTransportTypeUSB }
+
+    /// macOS can change its volume.
+    var hasVolume: Bool {
+        var address = Self.address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+                                   scope: kAudioDevicePropertyScopeOutput)
+        return AudioObjectHasProperty(id, &address)
     }
 
     /// How many channels the Mac can record from it.
@@ -33,10 +50,26 @@ struct AudioDevice {
 
     /// Runs `changed` on the main queue whenever a device appears or goes.
     static func onDeviceListChange(_ changed: @escaping @MainActor () -> Void) {
-        var address = address(kAudioHardwarePropertyDevices)
+        onChange(of: kAudioHardwarePropertyDevices, changed)
+    }
+
+    /// The same when the Mac plays sound somewhere else.
+    static func onDefaultOutputChange(_ changed: @escaping @MainActor () -> Void) {
+        onChange(of: kAudioHardwarePropertyDefaultOutputDevice, changed)
+    }
+
+    private static func onChange(of selector: AudioObjectPropertySelector, _ changed: @escaping @MainActor () -> Void) {
+        var address = address(selector)
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { _, _ in
             Task { @MainActor in changed() }
         }
+    }
+
+    private static func number(_ selector: AudioObjectPropertySelector, of object: AudioObjectID) -> UInt32? {
+        var address = address(selector)
+        var number: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &number) == noErr ? number : nil
     }
 
     private static func address(_ selector: AudioObjectPropertySelector,
@@ -55,8 +88,8 @@ struct AudioDevice {
         return ids
     }
 
-    private static func name(of id: AudioDeviceID) -> String? {
-        var address = address(kAudioObjectPropertyName)
+    var name: String? {
+        var address = Self.address(kAudioObjectPropertyName)
         var name: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
         guard withUnsafeMutablePointer(to: &name, {

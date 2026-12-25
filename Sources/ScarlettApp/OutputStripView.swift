@@ -12,14 +12,13 @@ struct OutputStripView: View {
     @Environment(\.hasCompactStrips) private var isCompact
 
     private var left: UInt16 { pair.outputs[0].wValue }
-    private var outputs: [UInt16] { pair.outputs.map(\.wValue) }
-    private var isMonitor: Bool { left == state.monitorPairLeftWValue }
+    private var isMonitor: Bool { state.isMonitor(pair) }
     private var hasLevel: Bool { state.profile.hasGainStage(wValue: left) }
 
     var body: some View {
         let choice = state.routeChoice(ofPair: pair)
         let isPanelMuted = isMonitor && state.frontPanelMutes
-        let isSilent = state.masterMuted || isPanelMuted || (hasLevel && outputs.allSatisfy(state.outputMuted))
+        let isSilent = state.isMutedElsewhere(pair) || state.isMuted(pair)
         Strip(name: pair.label, background: isSilent ? Palette.silentStrip : Palette.outputStrip, number: MixerState.number(of: pair)) {
             SourceMenu(title: setup.title(of: choice), label: "Source for \(pair.label)",
                        fill: Palette.routeField(setup.color(of: choice))) { routes(choice) }
@@ -35,14 +34,13 @@ struct OutputStripView: View {
                 let impliedBy = state.masterMuted ? "Every output is muted"
                     : isPanelMuted ? "Muted with the button on the interface" : nil
                 if isCompact {
-                    let isMuted = outputs.allSatisfy(state.outputMuted)
-                    MuteButton(title: "M", label: pair.label, isOn: isMuted, impliedBy: impliedBy) {
-                        outputs.forEach { state.userSetOutputMute(wValue: $0, muted: !isMuted) }
+                    MuteButton(title: "M", label: pair.label, isOn: state.isMuted(pair), impliedBy: impliedBy) {
+                        state.toggleMute(pair)
                     }
                     if isMonitor { dimButton }
                 } else {
                     ForEach(pair.outputs, id: \.wValue) { output in
-                        let isMuted = state.outputMuted(output.wValue), side = output.isLeft ? "L" : "R"
+                        let isMuted = state.outputMuted(output.wValue), side = output.side
                         MuteButton(title: "M\(side)", label: "\(pair.label) \(side)", isOn: isMuted, impliedBy: impliedBy) {
                             state.userSetOutputMute(wValue: output.wValue, muted: !isMuted)
                         }
@@ -104,7 +102,7 @@ struct OutputStripView: View {
     @ViewBuilder
     private func monoButton(_ choice: RouteChoice) -> some View {
         if case .stereoMix(let mixPair) = choice {
-            let isOn = state.monoMixPairs.contains(mixPair)
+            let isOn = state.isMono(pair)
             let others = state.listeners(toMix: mixPair * 2, except: pair)
             let also = others.isEmpty ? "" : " Also affects \(others.formatted(.list(type: .and)))."
             TagButton(title: "MONO", help: "Play \(setup.title(ofMix: mixPair * 2)) in mono.\(also)", label: pair.label,
@@ -117,7 +115,7 @@ struct OutputStripView: View {
 
     private var dimButton: some View {
         TagButton(title: "DIM", help: "Lower by \(Int(MixerState.dimDb)) dB", label: pair.label,
-                  isOn: state.dimEnabled || state.frontPanelDims,
+                  isOn: state.isMonitorDimmed,
                   unavailable: state.frontPanelDims ? "Dimmed with the button on the interface" : nil) {
             state.userToggleDim()
         }

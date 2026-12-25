@@ -33,7 +33,7 @@ extension DeviceProfile {
     /// Second name for an output whose pair is a named jack (18i20: Line Out 7 → "phones-1-l").
     public func cliAlias(for out: PhysicalOutput) -> String? {
         guard !out.pairLabel.contains("+") else { return nil }
-        let alias = Self.cliName("\(out.pairLabel) \(out.isLeft ? "L" : "R")")
+        let alias = Self.cliName("\(out.pairLabel) \(out.side)")
         return alias == Self.cliName(out.displayName) ? nil : alias
     }
 

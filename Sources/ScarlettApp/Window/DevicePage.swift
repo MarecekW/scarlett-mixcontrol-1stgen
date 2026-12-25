@@ -241,7 +241,7 @@ private struct StoredSettingsCard: View {
         if state.frontPanelMutes { warnings.append("Monitor is muted on the front panel, and is stored silent.") }
         if !state.masterMuted, state.outputMutes.values.contains(true) { warnings.append("Some outputs are muted now, and are stored muted.") }
         if !state.monoMixPairs.isEmpty { warnings.append("Mono is on, and is stored too.") }
-        if !state.frontPanelMutes, state.dimEnabled || state.frontPanelDims {
+        if !state.frontPanelMutes, state.isMonitorDimmed {
             warnings.append("Dim is on, so Monitor is stored \(Int(MixerState.dimDb)) dB lower.")
         }
         return warnings.isEmpty ? "" : "\n\n" + warnings.joined(separator: " ")

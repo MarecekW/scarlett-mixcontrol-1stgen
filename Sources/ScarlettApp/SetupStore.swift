@@ -30,6 +30,7 @@ struct SetupStore {
         case selectedMix = "scarlett.selectedBus.v2"
         case visibleOutputs = "scarlett.visibleOutputs.v1"
         case menuBarOutputs = "scarlett.menuBarOutputs.v1"
+        case volumeKeyOutput = "scarlett.volumeKeyOutput.v1"
 
         func of(_ profile: DeviceProfile) -> String { "\(rawValue).\(profile.productID)" }
     }
@@ -173,6 +174,9 @@ struct SetupStore {
         defaults.set(frontPanelControlsMonitor, forKey: "scarlett.frontPanelControlsMonitor.v1")
     }
 
+    var volumeKeysEnabled: Bool { defaults.bool(forKey: "scarlett.volumeKeys.v1") }
+    func save(volumeKeysEnabled: Bool) { defaults.set(volumeKeysEnabled, forKey: "scarlett.volumeKeys.v1") }
+
     var lastModel: DeviceProfile? {
         DeviceProfile.forProductID(UInt16(clamping: defaults.integer(forKey: "scarlett.lastModel.v1")))
     }
@@ -231,12 +235,26 @@ struct SetupStore {
         write(pinnedChannels, Key.pinnedChannels.of(profile))
     }
 
+    private func pairsWithVolume(of profile: DeviceProfile) -> [String] {
+        profile.physicalOutputs.filter { profile.hasGainStage(wValue: $0.wValue) }.map(\.pairLabel)
+    }
+
     /// Output pairs in the menu bar panel; every one with a volume at first.
     func menuBarOutputs(for profile: DeviceProfile) -> Set<String> {
-        let possible = Set(profile.physicalOutputs.filter { profile.hasGainStage(wValue: $0.wValue) }.map(\.pairLabel))
+        let possible = Set(pairsWithVolume(of: profile))
         return defaults.stringArray(forKey: Key.menuBarOutputs.of(profile)).map(possible.intersection) ?? possible
     }
     func save(menuBarOutputs: Set<String>, for profile: DeviceProfile) {
         defaults.set(menuBarOutputs.sorted(), forKey: Key.menuBarOutputs.of(profile))
+    }
+
+    /// The output pair the Mac's volume keys work on; Monitor at first.
+    func volumeKeyOutput(for profile: DeviceProfile) -> String {
+        let possible = pairsWithVolume(of: profile)
+        let saved = defaults.object(forKey: Key.volumeKeyOutput.of(profile)) as? String
+        return possible.first { $0 == saved } ?? possible.first ?? ""
+    }
+    func save(volumeKeyOutput: String, for profile: DeviceProfile) {
+        defaults.set(volumeKeyOutput, forKey: Key.volumeKeyOutput.of(profile))
     }
 }

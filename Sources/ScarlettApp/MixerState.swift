@@ -102,6 +102,12 @@ final class MixerState {
     }
     var visiblePairLabels: Set<String> = []
     var menuBarPairLabels: Set<String> = []
+    /// Whether the Mac's volume keys work on the pair with this label.
+    var volumeKeysEnabled: Bool { didSet { store.save(volumeKeysEnabled: volumeKeysEnabled) } }
+    var volumeKeyPairLabel = ""
+    /// Where the Mac plays sound.
+    var soundOutput: SoundOutput?
+    @ObservationIgnored var volumeKeys: VolumeKeys?
 
     // MARK: - Inputs and clock
     /// Analog inputs (1-based) with the switch on.
@@ -157,9 +163,11 @@ final class MixerState {
         let saved = store.presets()
         presets = saved.readable
         frontPanelControlsMonitor = store.frontPanelControlsMonitor
+        volumeKeysEnabled = store.volumeKeysEnabled
         if saved.skipped > 0 { logEvent(.warning, "Presets", "\(saved.skipped) saved presets can't be read and aren't shown") }
         guard autoConnect else { return }
         watchAudioDevices()
+        volumeKeys = VolumeKeys(state: self, onPress: VolumeBarPanel(state: self).show)
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.finishSending() }

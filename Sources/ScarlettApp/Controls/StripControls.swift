@@ -102,6 +102,23 @@ struct TagButton: View {
     }
 }
 
+/// Something that's on, where it can't be switched.
+struct TagLabel: View {
+    let title: String
+    var fill = Palette.tag
+    var text = Palette.onLight
+    /// What it means.
+    let help: String
+
+    var body: some View {
+        Text(title).font(.system(size: 9, weight: .semibold)).foregroundStyle(text.color)
+            .padding(.horizontal, 3).frame(height: 13)
+            .background(fill.color)
+            .clipShape(RoundedRectangle(cornerRadius: 2))
+            .help(help).accessibilityLabel(help)
+    }
+}
+
 /// The menu at the top of a strip that says what feeds it.
 struct SourceMenu<Items: View>: View {
     let title: String

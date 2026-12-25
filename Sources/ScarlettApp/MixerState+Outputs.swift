@@ -36,6 +36,22 @@ extension MixerState {
     /// For display; 0 while it isn't known.
     func pairAtten(leftWValue: UInt16) -> Double { pairAttens[leftWValue] ?? 0 }
     func outputMuted(_ output: UInt16) -> Bool { outputMutes[output] ?? false }
+    /// Both sides are.
+    func isMuted(_ pair: OutputPair) -> Bool { pair.outputs.allSatisfy { outputMuted($0.wValue) } }
+    /// "L" or "R" if only that side is.
+    func mutedSide(of pair: OutputPair) -> String? {
+        isMuted(pair) ? nil : pair.outputs.first { outputMuted($0.wValue) }?.side
+    }
+    /// It plays a stereo mix that's switched to mono.
+    func isMono(_ pair: OutputPair) -> Bool {
+        guard case .stereoMix(let mixPair) = routeChoice(ofPair: pair) else { return false }
+        return monoMixPairs.contains(mixPair)
+    }
+    func isMonitor(_ pair: OutputPair) -> Bool { pair.outputs.first?.wValue == monitorPairLeftWValue }
+    /// Muted by something other than its own buttons.
+    func isMutedElsewhere(_ pair: OutputPair) -> Bool { masterMuted || (isMonitor(pair) && frontPanelMutes) }
+    /// Dimmed with either button.
+    var isMonitorDimmed: Bool { dimEnabled || frontPanelDims }
 
     func userSetPairAtten(leftWValue: UInt16, db: Double) {
         asOneStep { applyPairAtten(leftWValue: leftWValue, db: db) }
@@ -61,6 +77,12 @@ extension MixerState {
         sync?.set([.outputMute(wValue): muteBytes(muted)])
     }
 
+    /// Both sides together.
+    func toggleMute(_ pair: OutputPair) {
+        let isMuted = isMuted(pair)
+        for output in pair.outputs { userSetOutputMute(wValue: output.wValue, muted: !isMuted) }
+    }
+
     func userSetMasterMute(_ muted: Bool) {
         masterMuted = muted
         sync?.perform { try $0.setMute(.master, muted: muted) }
@@ -70,7 +92,7 @@ extension MixerState {
     private func effectiveLevel(ofPair left: UInt16) -> Double? {
         guard let level = pairAttens[left], left == monitorPairLeftWValue else { return pairAttens[left] }
         if frontPanelMutes { return MixGain.floorDb }
-        return dimEnabled || frontPanelDims ? max(MixGain.floorDb, level - Self.dimDb) : level
+        return isMonitorDimmed ? max(MixGain.floorDb, level - Self.dimDb) : level
     }
 
     func sendLevel(ofPair left: UInt16) {

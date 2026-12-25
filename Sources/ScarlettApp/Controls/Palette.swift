@@ -62,6 +62,7 @@ enum Palette {
     static let lit = RGB(0xdfe1e4)
     static let tag = RGB(0xe0b04a)
     static let onLight = RGB(0x1d1500)
+    static let muteText = RGB(0xff6a66)
     static let impliedMute = RGB(0xff9c96)
     static let faderLine = RGB(0xc4c8cc)
     static let silentFaderLine = RGB(grey: 117)

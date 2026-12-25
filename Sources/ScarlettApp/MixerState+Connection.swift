@@ -64,6 +64,7 @@ extension MixerState {
         pinnedChannels = store.pinnedChannels(for: profile)
         visiblePairLabels = store.visibleOutputs(for: profile)
         menuBarPairLabels = store.menuBarOutputs(for: profile)
+        volumeKeyPairLabel = store.volumeKeyOutput(for: profile)
         loadedPreset = store.loadedPreset(for: profile)
         if case .preset(let id) = loadedPreset?.source, !presets.contains(where: { $0.id == id }) {
             setLoadedPreset(nil)   // deleted while another model was connected
