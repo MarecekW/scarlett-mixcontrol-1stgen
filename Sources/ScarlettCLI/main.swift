@@ -465,6 +465,7 @@ func main() throws {
         """)
 
     case "save":
+        if let standalone = dev.turnOnStandaloneSetting() { print(standalone) }
         try dev.saveSettingsToHardware()
         print("✓ settings persisted to device flash")
 

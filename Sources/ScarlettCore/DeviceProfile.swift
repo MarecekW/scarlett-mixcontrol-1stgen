@@ -105,6 +105,10 @@ public struct DeviceProfile: Sendable, Equatable {
     /// `getHardwareMonitorControls`).  Only the 18i20 in the 1st-gen family.
     public var hasHardwareMonitorControls: Bool { productID == 0x800c }
 
+    /// True when MixControl turns on a standalone setting in this model (see
+    /// `turnOnStandaloneSetting`).
+    public var hasStandaloneSetting: Bool { productID == 0x800c }
+
     /// In MixControl 1.10.6, Focusrite's last version.
     public var latestFirmware: Int { [.scarlett8i6, .scarlett18i6].contains(self) ? 608 : 1100 }
 }

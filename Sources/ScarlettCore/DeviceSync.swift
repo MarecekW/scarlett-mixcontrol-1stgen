@@ -85,8 +85,8 @@ public final class DeviceSync: @unchecked Sendable {
 
     /// Run a transfer that needs the interface to hold everything set so far.
     /// Throws, without running it, if something couldn't be sent.
-    public func performWhenSent(_ work: @escaping @Sendable (ScarlettDevice) throws -> Void) async throws {
-        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+    public func performWhenSent<T: Sendable>(_ work: @escaping @Sendable (ScarlettDevice) throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<T, Error>) in
             queue.async {
                 self.sendDifferences()
                 done.resume(with: Result {
@@ -94,7 +94,7 @@ public final class DeviceSync: @unchecked Sendable {
                     guard self.lock.withLock({ !self.isStopped && self.pending.isEmpty }) else {
                         throw ScarlettError.changesNotSent
                     }
-                    try work(self.device)
+                    return try work(self.device)
                 })
             }
         }

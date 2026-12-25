@@ -612,6 +612,30 @@ extension ScarlettDevice {
 
     // ---- Save -------------------------------------------------------------
 
+    /// Turn on the 18i20's standalone setting if it's off.  Call before
+    /// `saveSettingsToHardware`, which makes it last; a failure here is no
+    /// reason not to save.  Nil, without asking the interface, on models
+    /// that don't have it: a read they don't know can hang them.
+    ///
+    /// MixControl does this on every connect, in
+    /// `Saffire18i20Device::EnableStandaloneMode`.  That name is all we know
+    /// about what it does.
+    public func turnOnStandaloneSetting() -> StandaloneSetting? {
+        guard profile.hasStandaloneSetting else { return nil }
+        do {
+            let r = try controlIn(cmd: 0x03, value: 0x00f0, index: 0x3c00, length: 1)
+            guard r[0] == 0 else { return .wasOn }
+        } catch {
+            return .notRead(error)
+        }
+        do {
+            try controlOut(cmd: 0x03, value: 0x00f0, index: 0x3c00, data: [0x01])
+            return .turnedOn
+        } catch {
+            return .notTurnedOn(error)
+        }
+    }
+
     /// Persist current mixer/routing state to the device's flash so it
     /// survives a power cycle. Writes to flash — don't call casually.
     public func saveSettingsToHardware() throws {
@@ -631,6 +655,28 @@ extension ScarlettDevice {
             daw:    decodePeaks(daw, count: max(6, profile.dawMeterCount)),
             mixer:  decodePeaks(mix, count: profile.mixBusCount)
         )
+    }
+}
+
+/// What `turnOnStandaloneSetting` found and did.
+public enum StandaloneSetting: Sendable, CustomStringConvertible {
+    case wasOn, turnedOn
+    case notRead(Error), notTurnedOn(Error)
+
+    public var failed: Bool {
+        switch self {
+        case .wasOn, .turnedOn: return false
+        case .notRead, .notTurnedOn: return true
+        }
+    }
+
+    public var description: String {
+        switch self {
+        case .wasOn:                  return "Standalone setting was already on"
+        case .turnedOn:               return "Standalone setting was off, now turned on"
+        case .notRead(let error):     return "Standalone setting couldn't be read: \(error)"
+        case .notTurnedOn(let error): return "Standalone setting was off and couldn't be turned on: \(error)"
+        }
     }
 }
 

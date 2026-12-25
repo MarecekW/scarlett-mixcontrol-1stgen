@@ -42,6 +42,43 @@ final class ScarlettDeviceTests: XCTestCase {
         }
     }
 
+    private let standalone = FakeTransport.Address(index: 0x3c00, value: 0x00f0)
+
+    func testStandaloneSettingIsTurnedOnOnlyWhenOff() throws {
+        let usb = FakeTransport(reads: .real)
+        let dev = ScarlettDevice(profile: .scarlett18i20, transport: usb, writesAllowed: true)
+        let get = FakeTransport.Request.get(cmd: 0x03, standalone, length: 1)
+        let set = FakeTransport.Request.set(cmd: 0x03, standalone, [0x01])
+
+        XCTAssertEqual(dev.turnOnStandaloneSetting()?.description, "Standalone setting was off, now turned on")
+        XCTAssertEqual(usb.requests, [get, set])
+        XCTAssertEqual(dev.turnOnStandaloneSetting()?.description, "Standalone setting was already on")
+        XCTAssertEqual(usb.requests, [get, set, get])
+    }
+
+    func testStandaloneSettingIsNotWrittenWhenItCannotBeRead() throws {
+        let usb = FakeTransport(reads: .real)
+        let dev = ScarlettDevice(profile: .scarlett18i20, transport: usb, writesAllowed: true)
+        usb.fail { _ in true }
+        guard case .notRead = dev.turnOnStandaloneSetting() else { return XCTFail() }
+        XCTAssertEqual(usb.requests, [.get(cmd: 0x03, standalone, length: 1)])
+    }
+
+    func testAReadOnlyDeviceKeepsItsStandaloneSetting() {
+        let usb = FakeTransport(reads: .real)
+        let dev = ScarlettDevice(profile: .scarlett18i20, transport: usb, writesAllowed: false)
+        guard case .notTurnedOn = dev.turnOnStandaloneSetting() else { return XCTFail() }
+        XCTAssertTrue(usb.writes.isEmpty)
+    }
+
+    func testOnlyThe18i20IsAskedForItsStandaloneSetting() {
+        for profile in DeviceProfile.all where profile != .scarlett18i20 {
+            let usb = FakeTransport(reads: .real)
+            XCTAssertNil(ScarlettDevice(profile: profile, transport: usb, writesAllowed: true).turnOnStandaloneSetting())
+            XCTAssertTrue(usb.requests.isEmpty, profile.modelName)
+        }
+    }
+
     func testLevelsKeepTheirTenths() {
         for db in [6, 0.5, 0, -0.1, -9.5, -40.3, -127.9] { XCTAssertEqual(levelDb(gainBytes(db: db)), db, accuracy: 0.002) }
         XCTAssertEqual(gainBytes(db: -9.5), [0x80, 0xF6])
