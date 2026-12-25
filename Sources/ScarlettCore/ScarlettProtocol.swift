@@ -676,7 +676,7 @@ public enum StandaloneSetting: Sendable, CustomStringConvertible {
         case .turnedOn:               return "Standalone setting was off, now turned on"
         case .stayedOff:              return "Standalone setting is off and didn't turn on"
         case .notRead(let error):     return "Standalone setting couldn't be read: \(error)"
-        case .notTurnedOn(let error): return "Standalone setting was off and couldn't be turned on: \(error)"
+        case .notTurnedOn(let error): return "Standalone setting was off, turning it on couldn't be confirmed: \(error)"
         }
     }
 }

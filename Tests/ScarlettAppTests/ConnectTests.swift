@@ -271,7 +271,7 @@ final class ConnectTests: XCTestCase {
             XCTAssertTrue(result.saved)
             XCTAssertEqual(rig.usb.writes.last?.address, Self.save)
             XCTAssertEqual(result.log, [
-                writesOnly ? "Standalone setting was off and couldn't be turned on: Failure()"
+                writesOnly ? "Standalone setting was off, turning it on couldn't be confirmed: Failure()"
                            : "Standalone setting couldn't be read: Failure()",
                 "Saved to the interface",
             ])
