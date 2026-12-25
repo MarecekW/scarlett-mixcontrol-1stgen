@@ -286,24 +286,18 @@ private struct ConnectionCard: View {
 
 private struct CompatibilityCard: View {
     var body: some View {
-        // Confirmed ones first.
-        let models = DeviceProfile.supported.filter { !$0.isExperimental } + DeviceProfile.supported.filter(\.isExperimental)
         Card { Text("Compatibility") } content: {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 5)], spacing: 5) {
-                ForEach(models, id: \.productID) { model in
-                    let color = (model.isExperimental ? Palette.meterMid : Palette.connected).color
+                ForEach(DeviceProfile.supported, id: \.productID) { model in
                     HStack(spacing: 5) {
-                        Circle().fill(model.isExperimental ? .clear : color).strokeBorder(color, lineWidth: 1.5)
-                            .frame(width: 7, height: 7)
+                        Circle().fill(Palette.connected.color).frame(width: 7, height: 7)
                         Text(model.modelName.replacingOccurrences(of: "Scarlett ", with: ""))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityValue(model.isExperimental ? "Beta" : "Confirmed")
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            CardNote("Green: confirmed. Yellow: beta. 1st Gen only.").underRows
+            CardNote("All confirmed. 1st Gen only.").underRows
         }
     }
 }

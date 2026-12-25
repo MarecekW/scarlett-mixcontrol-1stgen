@@ -115,7 +115,7 @@ For dev iteration without packaging: `swift run scarlett-app`. It only reads fro
 | ---------------------------- | ---------------------------------------------------- |
 | **Scarlett 8i6** _(1st gen)_ | ✅ &nbsp; Confirmed on hardware — tested on macOS 14+ |
 | **Scarlett 6i6** _(1st gen)_ | ✅ &nbsp; Confirmed by two owners                    |
-| Scarlett 18i6 _(1st gen)_    | 🟢 &nbsp; Beta — driven; awaiting hardware confirmation |
+| **Scarlett 18i6** _(1st gen)_ | ✅ &nbsp; Confirmed by an owner (thanks @drum-computer) |
 | **Scarlett 18i8** _(1st gen)_ | ✅ &nbsp; Confirmed on hardware (thanks @Nas3nmann)   |
 | **Scarlett 18i20** _(1st gen)_ | ✅ &nbsp; Confirmed on hardware — routing, matrix, meters, output stages, hardware monitor section |
 | Scarlett 2i4 _(1st gen)_     | ℹ️ &nbsp; No software mixer — detected and reported; controlled from its front panel |
@@ -123,7 +123,7 @@ For dev iteration without packaging: `swift run scarlett-app`. It only reads fro
 | Scarlett 2nd / 3rd / 4th gen | ❌ &nbsp; Different protocol — won't work            |
 | Saffire (FireWire) family    | ❌ &nbsp; Different transport — won't work           |
 
-> 🟢 Every shipping 1st-gen USB Scarlett is driven with byte tables extracted from the original MixControl binary. All but the **18i6** are confirmed on real hardware; that one needs an owner to verify. Grab a [pre-release](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/releases) and [open an issue](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/issues) if anything's off.
+> Every shipping 1st-gen USB Scarlett is driven with byte tables extracted from the original MixControl binary, and all of them are confirmed on real hardware. Grab a [pre-release](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/releases) and [open an issue](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/issues) if anything's off.
 
 <br/>
 
@@ -161,11 +161,11 @@ For full deep-dive, read the commit history — `d175367` (the matrix-mixer brea
 
 ## 🤝 Contributing
 
-Every shipping 1st-gen USB Scarlett (8i6, 18i6, 18i8, 18i20, 6i6) now has a `DeviceProfile` with byte tables extracted from MixControl's binary, and the app will drive all of them. The remaining open item is **hardware validation** — all are confirmed on real units except the 18i6. If you own one:
+Every shipping 1st-gen USB Scarlett (8i6, 18i6, 18i8, 18i20, 6i6) now has a `DeviceProfile` with byte tables extracted from MixControl's binary, and all of them are confirmed on real units. Testing still helps, as we don't own every model:
 
 1. Grab a [pre-release](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/releases) and connect your device.
 2. Check that inputs/outputs are labelled correctly, faders move the right channels, and meters track the right signals.
-3. [Open an issue](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/issues/new) with anything that's wrong — that's exactly the feedback that promotes a device from 🟢 beta to ✅ confirmed.
+3. [Open an issue](https://github.com/MarecekW/scarlett-mixcontrol-1stgen/issues/new) with anything that's wrong.
 
 (There's also a non-shipping "16i8" table in the MixControl binary, but it has no USB product ID in the firmware's device dispatch, so there's no hardware to detect.)
 

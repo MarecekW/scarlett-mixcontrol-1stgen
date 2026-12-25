@@ -226,6 +226,87 @@ final class ConnectTests: XCTestCase {
         XCTAssertFalse(savedAgain)
     }
 
+    private nonisolated static let standalone = FakeTransport.Address(index: 0x3c00, value: 0x00f0)
+    private nonisolated static let save = FakeTransport.Address(index: 0x3c00, value: 0x005a)
+
+    /// Saves, and gives the requests for the standalone setting and saving,
+    /// and what was logged, oldest first.
+    private func saveToFlash(_ rig: TestRig) async -> (saved: Bool, requests: [FakeTransport.Request], log: [String]) {
+        rig.state.clearDeviceEvents()
+        let before = rig.usb.requests.count
+        let saved = await rig.state.saveToFlash()
+        let requests = rig.usb.requests.dropFirst(before).filter {
+            switch $0 {
+            case .get(_, let address, _), .set(_, let address, _): [Self.standalone, Self.save].contains(address)
+            }
+        }
+        return (saved, requests, rig.state.deviceEvents.reversed().map(\.message))
+    }
+
+    func testSavingTurnsOnTheStandaloneSettingOfThe18i20() async {
+        let rig = TestRig(.scarlett18i20, reads: .real)
+        rig.connect()
+        let get = FakeTransport.Request.get(cmd: 0x03, Self.standalone, length: 1)
+        XCTAssertFalse(rig.usb.requests.contains(get), "not on connecting")
+        let set = FakeTransport.Request.set(cmd: 0x03, Self.standalone, [0x01])
+        let save = FakeTransport.Request.set(cmd: 0x03, Self.save, [0xa5])
+
+        let first = await saveToFlash(rig)
+        XCTAssertTrue(first.saved)
+        XCTAssertEqual(first.requests, [get, set, get, save])
+        XCTAssertEqual(first.log, ["Standalone setting was off, now turned on", "Saved to the interface"])
+
+        let second = await saveToFlash(rig)
+        XCTAssertTrue(second.saved)
+        XCTAssertEqual(second.requests, [get, save])
+        XCTAssertEqual(second.log, ["Standalone setting was already on", "Saved to the interface"])
+    }
+
+    func testAFailingStandaloneSettingDoesNotStopSaving() async {
+        for writesOnly in [false, true] {
+            let rig = TestRig(.scarlett18i20, reads: .real)
+            rig.connect()
+            rig.usb.fail(writesOnly: writesOnly) { $0 == Self.standalone }
+            let result = await saveToFlash(rig)
+            XCTAssertTrue(result.saved)
+            XCTAssertEqual(rig.usb.writes.last?.address, Self.save)
+            XCTAssertEqual(result.log, [
+                writesOnly ? "Standalone setting was off, turning it on couldn't be confirmed: Failure()"
+                           : "Standalone setting couldn't be read: Failure()",
+                "Saved to the interface",
+            ])
+        }
+    }
+
+    func testTheStandaloneSettingIsLoggedEvenIfSavingFails() async {
+        let rig = TestRig(.scarlett18i20, reads: .real)
+        rig.connect()
+        rig.usb.fail { $0 == Self.save }
+        let result = await saveToFlash(rig)
+        XCTAssertFalse(result.saved)
+        XCTAssertEqual(result.log.first, "Standalone setting was off, now turned on")
+    }
+
+    func testOtherModelsSaveWithoutTheStandaloneSetting() async {
+        for profile in DeviceProfile.all where profile != .scarlett18i20 {
+            let rig = TestRig(profile, reads: .real)
+            rig.connect()
+            let result = await saveToFlash(rig)
+            XCTAssertTrue(result.saved)
+            XCTAssertEqual(result.requests, [.set(cmd: 0x03, Self.save, [0xa5])], profile.modelName)
+            XCTAssertEqual(result.log, ["Saved to the interface"])
+        }
+    }
+
+    func testAReadOnlyBuildSavesNothingToThe18i20() async {
+        let rig = TestRig(.scarlett18i20, reads: .real, writesAllowed: false)
+        rig.connect()
+        let result = await saveToFlash(rig)
+        XCTAssertFalse(result.saved)
+        XCTAssertTrue(result.requests.isEmpty)
+        XCTAssertTrue(rig.usb.writes.isEmpty)
+    }
+
     func testHeadingsNameTheModelThatIsThere() {
         let rig = TestRig(.scarlett18i8, reads: .real), state = rig.state
         XCTAssertEqual(state.modelTitle, "Scarlett MixControl")

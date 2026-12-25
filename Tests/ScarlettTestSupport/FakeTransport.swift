@@ -19,6 +19,12 @@ public final class FakeTransport: ControlTransport, @unchecked Sendable {
         public let data: [UInt8]
     }
 
+    /// Any transfer that was tried, whether or not it failed.
+    public enum Request: Equatable, Sendable {
+        case get(cmd: UInt8, Address, length: UInt16)
+        case set(cmd: UInt8, Address, [UInt8])
+    }
+
     /// Which setup reads a unit answers with its real values.  The 8i6 and
     /// 18i8 answer 00 00 to every level and routing read, whatever was set.
     public enum Reads: Sendable { case real, zeroLevelsAndRouting }
@@ -29,12 +35,15 @@ public final class FakeTransport: ControlTransport, @unchecked Sendable {
     private let reads: Reads
     private var memory: [Address: [UInt8]] = [:]
     private var recorded: [Write] = []
+    private var tried: [Request] = []
     private var failing: (@Sendable (Address) -> Bool)?
     private var failedWritesArrive = false
+    private var onlyWritesFail = false
 
     public init(reads: Reads) { self.reads = reads }
 
     public var writes: [Write] { lock.withLock { recorded } }
+    public var requests: [Request] { lock.withLock { tried } }
     public func clearWrites() { lock.withLock { recorded = [] } }
 
     /// Set what the interface holds, as if it was there before connecting.
@@ -58,17 +67,19 @@ public final class FakeTransport: ControlTransport, @unchecked Sendable {
 
     /// Make transfers to matching addresses fail; nil lets all through again.
     /// With `writesArrive` a write takes effect although it reports an error,
-    /// as after a timeout.
-    public func fail(writesArrive: Bool = false, _ matching: (@Sendable (Address) -> Bool)?) {
+    /// as after a timeout.  With `writesOnly` reads still work.
+    public func fail(writesArrive: Bool = false, writesOnly: Bool = false, _ matching: (@Sendable (Address) -> Bool)?) {
         lock.withLock {
             failing = matching
             failedWritesArrive = writesArrive
+            onlyWritesFail = writesOnly
         }
     }
 
     public func controlOut(cmd: UInt8, value: UInt16, index: UInt16, data: [UInt8]) throws {
         try lock.withLock {
             let address = Address(index: index, value: value)
+            tried.append(.set(cmd: cmd, address, data))
             let fails = failing?(address) == true
             if fails, !failedWritesArrive { throw Failure() }
             memory[address] = data
@@ -80,10 +91,11 @@ public final class FakeTransport: ControlTransport, @unchecked Sendable {
     public func controlIn(cmd: UInt8, value: UInt16, index: UInt16, length: UInt16) throws -> [UInt8] {
         try lock.withLock {
             let address = Address(index: index, value: value)
-            if failing?(address) == true { throw Failure() }
+            tried.append(.get(cmd: cmd, address, length: length))
+            if !onlyWritesFail, failing?(address) == true { throw Failure() }
             let zeros = [UInt8](repeating: 0, count: Int(length))
             if cmd == 0x01, reads == .zeroLevelsAndRouting, Self.isLevelOrRoute(address) { return zeros }
-            guard cmd == 0x01, let data = memory[address] else { return zeros }
+            guard let data = memory[address] else { return zeros }
             return Array((data + zeros).prefix(Int(length)))
         }
     }

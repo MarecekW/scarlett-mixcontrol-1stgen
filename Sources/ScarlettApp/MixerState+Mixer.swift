@@ -88,6 +88,10 @@ extension MixerState {
         guard let sync else { return false }
         resendEverything()
         do {
+            // Logged before saving, so it's known even if that fails.
+            if let standalone = try await sync.performWhenSent({ $0.turnOnStandaloneSetting() }) {
+                logEvent(standalone.failed ? .warning : .info, "Setup", standalone.description)
+            }
             try await sync.performWhenSent { try $0.saveSettingsToHardware() }
             logEvent(.info, "Setup", "Saved to the interface")
             return true
