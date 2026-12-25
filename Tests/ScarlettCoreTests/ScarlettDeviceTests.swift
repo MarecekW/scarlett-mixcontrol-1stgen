@@ -51,9 +51,22 @@ final class ScarlettDeviceTests: XCTestCase {
         let set = FakeTransport.Request.set(cmd: 0x03, standalone, [0x01])
 
         XCTAssertEqual(dev.turnOnStandaloneSetting()?.description, "Standalone setting was off, now turned on")
-        XCTAssertEqual(usb.requests, [get, set])
-        XCTAssertEqual(dev.turnOnStandaloneSetting()?.description, "Standalone setting was already on")
         XCTAssertEqual(usb.requests, [get, set, get])
+        XCTAssertEqual(dev.turnOnStandaloneSetting()?.description, "Standalone setting was already on")
+        XCTAssertEqual(usb.requests, [get, set, get, get])
+    }
+
+    func testAStandaloneSettingThatStaysOffIsNotCalledOn() {
+        final class Deaf: ControlTransport {
+            func controlOut(cmd: UInt8, value: UInt16, index: UInt16, data: [UInt8]) {}
+            func controlIn(cmd: UInt8, value: UInt16, index: UInt16, length: UInt16) -> [UInt8] {
+                [UInt8](repeating: 0, count: Int(length))
+            }
+            func firmwareBCD() -> UInt16? { nil }
+            func serialNumber() -> String? { nil }
+        }
+        let dev = ScarlettDevice(profile: .scarlett18i20, transport: Deaf(), writesAllowed: true)
+        guard case .stayedOff = dev.turnOnStandaloneSetting() else { return XCTFail() }
     }
 
     func testStandaloneSettingIsNotWrittenWhenItCannotBeRead() throws {

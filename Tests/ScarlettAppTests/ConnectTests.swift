@@ -247,12 +247,13 @@ final class ConnectTests: XCTestCase {
         let rig = TestRig(.scarlett18i20, reads: .real)
         rig.connect()
         let get = FakeTransport.Request.get(cmd: 0x03, Self.standalone, length: 1)
+        XCTAssertFalse(rig.usb.requests.contains(get), "not on connecting")
         let set = FakeTransport.Request.set(cmd: 0x03, Self.standalone, [0x01])
         let save = FakeTransport.Request.set(cmd: 0x03, Self.save, [0xa5])
 
         let first = await saveToFlash(rig)
         XCTAssertTrue(first.saved)
-        XCTAssertEqual(first.requests, [get, set, save])
+        XCTAssertEqual(first.requests, [get, set, get, save])
         XCTAssertEqual(first.log, ["Standalone setting was off, now turned on", "Saved to the interface"])
 
         let second = await saveToFlash(rig)

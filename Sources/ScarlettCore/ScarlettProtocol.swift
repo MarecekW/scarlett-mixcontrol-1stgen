@@ -622,15 +622,15 @@ extension ScarlettDevice {
     /// about what it does.
     public func turnOnStandaloneSetting() -> StandaloneSetting? {
         guard profile.hasStandaloneSetting else { return nil }
+        func isOn() throws -> Bool { try controlIn(cmd: 0x03, value: 0x00f0, index: 0x3c00, length: 1)[0] != 0 }
         do {
-            let r = try controlIn(cmd: 0x03, value: 0x00f0, index: 0x3c00, length: 1)
-            guard r[0] == 0 else { return .wasOn }
+            if try isOn() { return .wasOn }
         } catch {
             return .notRead(error)
         }
         do {
             try controlOut(cmd: 0x03, value: 0x00f0, index: 0x3c00, data: [0x01])
-            return .turnedOn
+            return try isOn() ? .turnedOn : .stayedOff
         } catch {
             return .notTurnedOn(error)
         }
@@ -660,13 +660,13 @@ extension ScarlettDevice {
 
 /// What `turnOnStandaloneSetting` found and did.
 public enum StandaloneSetting: Sendable, CustomStringConvertible {
-    case wasOn, turnedOn
+    case wasOn, turnedOn, stayedOff
     case notRead(Error), notTurnedOn(Error)
 
     public var failed: Bool {
         switch self {
         case .wasOn, .turnedOn: return false
-        case .notRead, .notTurnedOn: return true
+        case .stayedOff, .notRead, .notTurnedOn: return true
         }
     }
 
@@ -674,6 +674,7 @@ public enum StandaloneSetting: Sendable, CustomStringConvertible {
         switch self {
         case .wasOn:                  return "Standalone setting was already on"
         case .turnedOn:               return "Standalone setting was off, now turned on"
+        case .stayedOff:              return "Standalone setting is off and didn't turn on"
         case .notRead(let error):     return "Standalone setting couldn't be read: \(error)"
         case .notTurnedOn(let error): return "Standalone setting was off and couldn't be turned on: \(error)"
         }
