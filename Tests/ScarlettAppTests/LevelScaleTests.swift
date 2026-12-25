@@ -21,6 +21,26 @@ final class LevelScaleTests: XCTestCase {
         XCTAssertEqual(scale.stepped(-6, 1, isFine: true), -5.9)
     }
 
+    func testVolumeKeyStepsNeverStick() {
+        let off = MixGain.floorDb, scale = LevelScale.output
+        for (count, levels) in [(16.0, 17), (64, 64)] {   // of 64, the lowest would be under -60
+            var up = [off], down = [0.0]
+            while let last = up.last, last < 0, up.count < 100 { up.append(scale.stepped(last, 1, of: count)) }
+            while let last = down.last, last > off, down.count < 100 { down.append(scale.stepped(last, -1, of: count)) }
+            XCTAssertEqual(up.count, levels)
+            XCTAssertEqual(down, up.reversed())
+            XCTAssertGreaterThanOrEqual(up[1], LevelScale.lowest)
+        }
+        XCTAssertEqual(scale.stepped(0, 1, of: 16), 0)
+        XCTAssertEqual(scale.stepped(off, -1, of: 64), off)
+    }
+
+    func testVolumeKeysLandOnTheSteps() {
+        let scale = LevelScale.output, half = scale.db(at: 0.5)
+        XCTAssertEqual(scale.stepped(scale.db(at: 0.47), 1, of: 16), half)
+        XCTAssertEqual(scale.stepped(scale.db(at: 0.53), -1, of: 16), half)
+    }
+
     func testText() {
         XCTAssertEqual([3, 0, -0.04, -7.5, -128].map(LevelText.fader), ["+3.0", "0.0", "0.0", "−7.5", "−∞"])
         XCTAssertEqual([-12.3, -95, -.infinity].map(LevelText.fader), ["−12.3", "−∞", "−∞"])

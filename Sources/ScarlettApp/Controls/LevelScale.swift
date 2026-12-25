@@ -59,6 +59,17 @@ struct LevelScale: Equatable {
         let new = clamped(db + direction * (isFine ? 0.1 : 1))
         return new < Self.lowest ? MixGain.floorDb : new
     }
+
+    /// The next of `count` even steps along the scale, up (1) or down (-1), as
+    /// the Mac's volume keys take them.
+    func stepped(_ db: Double, _ direction: Double, of count: Double) -> Double {
+        // Levels are rounded, so within a tenth of a step is on it.
+        let step = position(of: db) * count
+        let next = direction > 0 ? (step + 0.1).rounded(.down) + 1 : (step - 0.1).rounded(.up) - 1
+        let new = self.db(at: next / count)
+        guard new < Self.lowest else { return new }
+        return direction > 0 ? stepped(new, 1, of: count) : MixGain.floorDb
+    }
 }
 
 /// Levels as text.
