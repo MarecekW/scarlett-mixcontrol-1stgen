@@ -39,7 +39,7 @@ struct VolumeBar: View {
                 .frame(height: 18)
                 bar(position, isMuted: isMuted)
                     .padding(.top, 4)
-                    // A held key repeats every 83 ms.  Longer than that and
+                    // A held key repeats every 83 ms by default.  Longer than that and
                     // even, so the bar glides instead of stopping at each step.
                     .animation(reduceMotion ? nil : .linear(duration: 0.1), value: position)
             }
@@ -55,18 +55,14 @@ struct VolumeBar: View {
     /// As on the strip, but only those that are on.
     private func tags(isMuted: Bool) -> some View {
         HStack(spacing: 4) {
-            if state.isMonitor(pair), state.isMono(pair) {
-                TagButton(title: "MONO", help: "", label: pair.label, isOn: true) {}.frame(width: 38)
-            }
-            if state.isMonitor(pair), state.isMonitorDimmed {
-                TagButton(title: "DIM", help: "", label: pair.label, isOn: true) {}.frame(width: 28)
+            if state.isMonitor(pair) {
+                if state.isMono(pair) { TagLabel(title: "MONO", help: "Mono") }
+                if state.isMonitorDimmed { TagLabel(title: "DIM", help: "Dimmed") }
             }
             if !isMuted, let side = state.mutedSide(of: pair) {
-                TagButton(title: "M\(side)", help: "", label: pair.label, isOn: true, lit: Palette.mute, litText: Palette.white) {}
-                    .frame(width: 26)
+                TagLabel(title: "M\(side)", fill: Palette.mute, text: Palette.white, help: "\(side) muted")
             }
         }
-        .frame(height: 15)
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 24, style: .continuous) }

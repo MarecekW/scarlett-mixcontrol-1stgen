@@ -67,8 +67,8 @@ private struct MixTab: View {
                     Text(name).font(.system(size: isCurrent ? 12.5 : 11, weight: isCurrent ? .semibold : .regular))
                         .lineLimit(1)
                     Spacer(minLength: 0)
-                    if state.monoMixPairs.contains(pair) { mark("MONO", Palette.tag, "This mix is played in mono") }
-                    if state.hasHiddenSolo(inMix: mix) { mark("S", Palette.solo, "A hidden channel is soloed") }
+                    if state.monoMixPairs.contains(pair) { TagLabel(title: "MONO", help: "This mix is played in mono") }
+                    if state.hasHiddenSolo(inMix: mix) { TagLabel(title: "S", fill: Palette.solo, help: "A hidden channel is soloed") }
                 }
                 .padding(.leading, 10).padding(.trailing, isCurrent ? 2 : 8)
                 .frame(maxHeight: .infinity)
@@ -105,14 +105,6 @@ private struct MixTab: View {
     }
 
     private var listeners: [String] { state.listeners(toMix: mix) }
-
-    private func mark(_ text: String, _ color: RGB, _ help: String) -> some View {
-        Text(text).font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.onLight.color)
-            .padding(.horizontal, 3).frame(height: 13)
-            .background(color.color)
-            .clipShape(RoundedRectangle(cornerRadius: 2))
-            .help(help).accessibilityLabel(help)
-    }
 
     private func join() { state.edit { $0.joinMix(pair: pair) } }
 

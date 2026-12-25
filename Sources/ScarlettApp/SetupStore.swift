@@ -252,7 +252,7 @@ struct SetupStore {
     func volumeKeyOutput(for profile: DeviceProfile) -> String {
         let possible = pairsWithVolume(of: profile)
         let saved = defaults.object(forKey: Key.volumeKeyOutput.of(profile)) as? String
-        return saved.flatMap { possible.contains($0) ? $0 : nil } ?? possible.first ?? ""
+        return possible.first { $0 == saved } ?? possible.first ?? ""
     }
     func save(volumeKeyOutput: String, for profile: DeviceProfile) {
         defaults.set(volumeKeyOutput, forKey: Key.volumeKeyOutput.of(profile))

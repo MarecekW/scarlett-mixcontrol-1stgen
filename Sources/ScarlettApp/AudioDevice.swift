@@ -2,7 +2,7 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 
-/// The Scarlett as macOS sees it: a Core Audio device.
+/// A Core Audio device: the Scarlett as macOS sees it, or whatever the Mac plays through.
 struct AudioDevice {
     let id: AudioDeviceID
 
@@ -13,22 +13,12 @@ struct AudioDevice {
 
     /// Where the Mac plays sound.
     static var defaultOutput: AudioDevice? {
-        var address = address(kAudioHardwarePropertyDefaultOutputDevice)
-        var id = AudioDeviceID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &id) == noErr,
-              id != kAudioObjectUnknown else { return nil }
-        return AudioDevice(id: id)
+        number(kAudioHardwarePropertyDefaultOutputDevice, of: AudioObjectID(kAudioObjectSystemObject))
+            .flatMap { $0 == kAudioObjectUnknown ? nil : AudioDevice(id: $0) }
     }
 
     /// A device of its own, not one that macOS made up of several.
-    var isUSB: Bool {
-        var address = Self.address(kAudioDevicePropertyTransportType)
-        var transport: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        return AudioObjectGetPropertyData(id, &address, 0, nil, &size, &transport) == noErr
-            && transport == kAudioDeviceTransportTypeUSB
-    }
+    var isUSB: Bool { Self.number(kAudioDevicePropertyTransportType, of: id) == kAudioDeviceTransportTypeUSB }
 
     /// macOS can change its volume.
     var hasVolume: Bool {
@@ -73,6 +63,13 @@ struct AudioDevice {
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { _, _ in
             Task { @MainActor in changed() }
         }
+    }
+
+    private static func number(_ selector: AudioObjectPropertySelector, of object: AudioObjectID) -> UInt32? {
+        var address = address(selector)
+        var number: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &number) == noErr ? number : nil
     }
 
     private static func address(_ selector: AudioObjectPropertySelector,

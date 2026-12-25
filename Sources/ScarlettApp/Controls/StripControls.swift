@@ -84,15 +84,13 @@ struct TagButton: View {
     /// What it switches, for VoiceOver.
     let label: String
     let isOn: Bool
-    var lit = Palette.tag
-    var litText = Palette.onLight
     /// Given if it can't be used now, and why.
     var unavailable: String?
     let action: () -> Void
 
     var body: some View {
         Button(title, action: action)
-            .buttonStyle(StripButtonStyle(isOn: isOn, lit: lit, litText: litText, fontSize: 9))
+            .buttonStyle(StripButtonStyle(isOn: isOn, lit: Palette.tag, fontSize: 9))
             .tracking(-0.2)
             .clipShape(RoundedRectangle(cornerRadius: 2))
             .disabled(unavailable != nil)
@@ -101,6 +99,23 @@ struct TagButton: View {
             .accessibilityLabel("\(title) \(label)")
             .accessibilityHint(unavailable ?? help)
             .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Something that's on, where it can't be switched.
+struct TagLabel: View {
+    let title: String
+    var fill = Palette.tag
+    var text = Palette.onLight
+    /// What it means.
+    let help: String
+
+    var body: some View {
+        Text(title).font(.system(size: 9, weight: .semibold)).foregroundStyle(text.color)
+            .padding(.horizontal, 3).frame(height: 13)
+            .background(fill.color)
+            .clipShape(RoundedRectangle(cornerRadius: 2))
+            .help(help).accessibilityLabel(help)
     }
 }
 
